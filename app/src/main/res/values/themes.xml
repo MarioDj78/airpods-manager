@@ -1,9 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand">#FF6750A4</color>
-    <color name="icon_bg">#FF1C1B1F</color>
+    <color name="brand">#FFA78BFA</color>
+    <color name="icon_bg">#FF1B1530</color>
+    <color name="bg_dark">#FF07070C</color>
 
-    <style name="Theme.PodsManager" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/brand</item>
+    <style name="Theme.PodsManager" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#FFA78BFA</item>
+        <item name="colorOnPrimary">#FF1B1033</item>
+        <item name="colorPrimaryContainer">#FF3B2C6B</item>
+        <item name="colorOnPrimaryContainer">#FFEDE7FF</item>
+        <item name="colorSecondaryContainer">#26FFFFFF</item>
+        <item name="colorOnSecondaryContainer">#FFFFFFFF</item>
+        <item name="android:windowBackground">@color/bg_dark</item>
+        <item name="android:statusBarColor">#FF231A45</item>
+        <item name="android:navigationBarColor">#FF050508</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="SettingSwitch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:textColor">#E6FFFFFF</item>
+        <item name="android:textSize">15sp</item>
     </style>
 </resources>

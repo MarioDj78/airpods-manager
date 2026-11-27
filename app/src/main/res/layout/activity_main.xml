@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@drawable/bg_screen"
     android:fillViewport="true"
     android:fitsSystemWindows="true">
 
@@ -9,181 +11,223 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:paddingHorizontal="20dp"
+        android:paddingTop="24dp"
+        android:paddingBottom="32dp">
 
+        <!-- Intestazione -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/app_name"
-            android:textAppearance="?attr/textAppearanceHeadlineMedium"
+            android:letterSpacing="0.2"
+            android:text="PODS MANAGER"
+            android:textColor="#FFA78BFA"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
-        <com.google.android.material.card.MaterialCardView
-            style="?attr/materialCardViewFilledStyle"
+        <TextView
+            android:id="@+id/tvModel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="#FFFFFFFF"
+            android:textSize="32sp" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_chip"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="6dp">
+
+            <View
+                android:id="@+id/dotConnection"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:background="@drawable/dot" />
+
+            <TextView
+                android:id="@+id/tvConnection"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:textColor="#E6FFFFFF"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- Cuffie -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp">
+            android:layout_marginTop="24dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
+                android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/tvModel"
-                    android:layout_width="wrap_content"
+                <include
+                    android:id="@+id/left"
+                    layout="@layout/item_pod"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:textAppearance="?attr/textAppearanceTitleLarge" />
+                    android:layout_weight="1" />
 
-                <TextView
-                    android:id="@+id/tvConnection"
-                    android:layout_width="wrap_content"
+                <include
+                    android:id="@+id/right"
+                    layout="@layout/item_pod"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+                    android:layout_weight="1" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
+                <include
+                    android:id="@+id/caseView"
+                    layout="@layout/item_pod"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal">
-
-                    <include
-                        android:id="@+id/left"
-                        layout="@layout/item_pod"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1" />
-
-                    <include
-                        android:id="@+id/right"
-                        layout="@layout/item_pod"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1" />
-
-                    <include
-                        android:id="@+id/caseView"
-                        layout="@layout/item_pod"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/tvHint"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/hint"
-                    android:textAppearance="?attr/textAppearanceBodySmall" />
+                    android:layout_weight="1" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
 
+            <TextView
+                android:id="@+id/tvHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:text="@string/hint"
+                android:textColor="#99FFFFFF"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- Permessi -->
+        <LinearLayout
+            android:id="@+id/cardPermissions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="20dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/permissions_text"
+                android:textColor="#E6FFFFFF"
+                android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPermissions"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/grant_permissions" />
+        </LinearLayout>
+
+        <!-- Impostazioni -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="28dp"
+            android:layout_marginBottom="10dp"
+            android:letterSpacing="0.15"
+            android:text="IMPOSTAZIONI"
+            android:textColor="#99FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="8dp">
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swAutoPause"
+                style="@style/SettingSwitch"
+                android:text="@string/auto_pause" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swOnePod"
+                style="@style/SettingSwitch"
+                android:text="@string/one_pod" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swAutoResume"
+                style="@style/SettingSwitch"
+                android:text="@string/auto_resume" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swLowBattery"
+                style="@style/SettingSwitch"
+                android:text="@string/low_battery" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swBoot"
+                style="@style/SettingSwitch"
+                android:text="@string/start_on_boot" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnBattery"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="16dp"
+            android:text="@string/battery_opt"
+            app:cornerRadius="28dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnBluetooth"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/bt_settings"
+            app:cornerRadius="28dp" />
+
+        <!-- Diagnostica (nascosta, si apre toccando) -->
+        <TextView
+            android:id="@+id/btnDiagnostics"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="@string/diagnostics"
-            android:textAppearance="?attr/textAppearanceTitleMedium" />
+            android:background="?attr/selectableItemBackground"
+            android:padding="8dp"
+            android:text="@string/diagnostics_show"
+            android:textColor="#80FFFFFF"
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/tvDebug"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_card"
             android:fontFamily="monospace"
+            android:padding="16dp"
+            android:textColor="#CCFFFFFF"
             android:textIsSelectable="true"
-            android:textSize="12sp" />
-
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/cardPermissions"
-            style="?attr/materialCardViewOutlinedStyle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/permissions_text"
-                    android:textAppearance="?attr/textAppearanceBodyMedium" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnPermissions"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/grant_permissions" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/settings"
-            android:textAppearance="?attr/textAppearanceTitleMedium" />
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/swAutoPause"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/auto_pause" />
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/swOnePod"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/one_pod" />
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/swAutoResume"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/auto_resume" />
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/swLowBattery"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/low_battery" />
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/swBoot"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/start_on_boot" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnBattery"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/battery_opt" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnBluetooth"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/bt_settings" />
+            android:textSize="11sp"
+            android:visibility="gone" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
+            android:paddingHorizontal="8dp"
             android:text="@string/footer"
-            android:textAppearance="?attr/textAppearanceBodySmall" />
+            android:textColor="#66FFFFFF"
+            android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>

@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Auricolare stilizzato (testa + stelo) -->
+    <path
+        android:fillColor="#FFF4F4F8"
+        android:pathData="M10,17a11,11 0 1,0 22,0a11,11 0 1,0 -22,0z" />
+    <path
+        android:fillColor="#FFF4F4F8"
+        android:pathData="M22,20h8v21a4,4 0 0,1 -8,0z" />
+    <path
+        android:fillColor="#FF2A2A35"
+        android:pathData="M12.5,14.5a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0z" />
+    <path
+        android:fillColor="#FFC9C9D4"
+        android:pathData="M24,38h4v3a2,2 0 0,1 -4,0z" />
+</vector>

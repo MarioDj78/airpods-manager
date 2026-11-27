@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Custodia stilizzata -->
+    <path
+        android:fillColor="#FFF4F4F8"
+        android:pathData="M15,9h18a9,9 0 0,1 9,9v13a9,9 0 0,1 -9,9h-18a9,9 0 0,1 -9,-9v-13a9,9 0 0,1 9,-9z" />
+    <path
+        android:fillColor="#FFB8B8C6"
+        android:pathData="M6,19h36v1.2h-36z" />
+    <path
+        android:fillColor="#FF34D399"
+        android:pathData="M22.5,28.5a1.5,1.5 0 1,0 3,0a1.5,1.5 0 1,0 -3,0z" />
+</vector>
