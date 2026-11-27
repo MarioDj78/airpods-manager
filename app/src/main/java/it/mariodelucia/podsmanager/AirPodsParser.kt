@@ -67,10 +67,11 @@ object AirPodsParser {
         val secondaryCharging = (charge and 0x02) != 0
         val caseCharging = (charge and 0x04) != 0
 
-        // In-ear: bit 1 = cuffia che trasmette, bit 3 = l'altra. Va corretto con il bit 6
-        // ("la cuffia che trasmette è nella custodia"): xor = leftIsPrimary XOR thisInCase
+        // In-ear: bit 1 / bit 3, scambiati quando la principale è la destra ("flipped"),
+        // e di nuovo quando la cuffia che trasmette è nella custodia (bit 6)
         val thisInCase = (status and 0x40) != 0
-        val xorFactor = leftIsPrimary xor thisInCase
+        val flipped = !leftIsPrimary
+        val xorFactor = flipped xor thisInCase
         val bit1 = (status and 0x02) != 0
         val bit3 = (status and 0x08) != 0
         val leftCh = if (leftIsPrimary) primaryCharging else secondaryCharging

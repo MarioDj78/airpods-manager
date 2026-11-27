@@ -26,12 +26,12 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("low_battery", v).apply()
 
     var lastCaseBattery: Int
-        get() = sp.getInt("last_case", -1)
-        set(v) = sp.edit().putInt("last_case", v).apply()
+        get() = sp.getInt("last_case_v2", -1)
+        set(v) = sp.edit().putInt("last_case_v2", v).apply()
 
     var lastCaseTime: Long
-        get() = sp.getLong("last_case_time", 0L)
-        set(v) = sp.edit().putLong("last_case_time", v).apply()
+        get() = sp.getLong("last_case_time_v2", 0L)
+        set(v) = sp.edit().putLong("last_case_time_v2", v).apply()
 
     var startOnBoot: Boolean
         get() = sp.getBoolean("start_on_boot", true)

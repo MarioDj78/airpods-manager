@@ -316,7 +316,15 @@ class PodsService : Service() {
 
     private fun handleResult(result: ScanResult) {
         val data = result.scanRecord?.getManufacturerSpecificData(AirPodsParser.APPLE_COMPANY_ID)
-        val st = AirPodsParser.parse(data, result.rssi, System.currentTimeMillis()) ?: return
+        val parsed = AirPodsParser.parse(data, result.rssi, System.currentTimeMillis()) ?: return
+        // Una cuffia a volte non comunica la propria batteria: tieni l'ultimo valore per 2 minuti
+        val prevSt = PodsRepository.status
+        val st = if (prevSt != null && prevSt.modelId == parsed.modelId &&
+            parsed.timestamp - prevSt.timestamp < 120_000
+        ) parsed.copy(
+            left = parsed.left ?: prevSt.left,
+            right = parsed.right ?: prevSt.right
+        ) else parsed
         if (st.rssi < MIN_RSSI) return
         PodsRepository.countPacket()
         // Se la connessione non risulta ancora, ricontrolla (es. A2DP non ancora pronto)
@@ -385,16 +393,21 @@ class PodsService : Service() {
         PodsRepository.log("Confermato: $count in orecchio (prima: ${if (prev < 0) "?" else prev})")
         if (prev < 0) return
 
+        val inCall = audio.mode == AudioManager.MODE_IN_CALL ||
+            audio.mode == AudioManager.MODE_IN_COMMUNICATION
+
         if (count < prev) {
             val shouldPause = if (prefs.pauseOnOnePod) true else count == 0
-            if (prefs.autoPause && shouldPause && !pausedByUs) {
-                PodsRepository.log("Pausa inviata (musica attiva: ${PodsRepository.musicActive})")
+            if (prefs.autoPause && shouldPause && inCall) {
+                PodsRepository.log("In chiamata: niente pausa")
+            } else if (prefs.autoPause && shouldPause && PodsRepository.musicActive) {
+                PodsRepository.log("Pausa inviata")
                 sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                if (!pausedByUs) earCountBeforePause = prev
                 pausedByUs = true
-                earCountBeforePause = prev
             }
         } else {
-            val shouldResume = if (prefs.pauseOnOnePod) count >= earCountBeforePause else count > 0
+            val shouldResume = if (prefs.pauseOnOnePod) count >= minOf(earCountBeforePause, 2) else count > 0
             if (pausedByUs && shouldResume) {
                 if (prefs.autoResume) {
                     PodsRepository.log("Ripresa inviata")
