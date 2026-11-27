@@ -84,7 +84,9 @@ object AirPodsParser {
             modelName = MODELS[modelId] ?: "AirPods",
             left = if (leftIsPrimary) primaryLevel else secondaryLevel,
             right = if (leftIsPrimary) secondaryLevel else primaryLevel,
-            caseBattery = caseLevel,
+            // La batteria della custodia è affidabile solo se la cuffia che trasmette
+            // è nella custodia (bit 6) o se lo sono entrambe (bit 2)
+            caseBattery = if ((status and 0x44) != 0) caseLevel else null,
             leftCharging = leftCh,
             rightCharging = rightCh,
             caseCharging = caseCharging,
