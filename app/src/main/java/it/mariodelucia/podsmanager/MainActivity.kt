@@ -6,11 +6,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.format.DateFormat
+import android.text.format.DateUtils
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import it.mariodelucia.podsmanager.databinding.ActivityMainBinding
 import it.mariodelucia.podsmanager.databinding.ItemPodBinding
+import java.util.Date
 
 class MainActivity : AppCompatActivity() {
 
@@ -85,7 +88,17 @@ class MainActivity : AppCompatActivity() {
 
         bindPod(b.left, s?.left, s?.leftCharging == true, s?.leftInEar == true, true)
         bindPod(b.right, s?.right, s?.rightCharging == true, s?.rightInEar == true, true)
-        bindPod(b.caseView, s?.caseBattery, s?.caseCharging == true, false, false)
+        val liveCase = s?.caseBattery
+        val lastCase = PodsRepository.lastCaseBattery
+        bindPod(b.caseView, liveCase ?: lastCase, s?.caseCharging == true, false, false)
+        if (liveCase == null && lastCase != null) {
+            val time = DateFormat.getTimeFormat(this).format(Date(PodsRepository.lastCaseTime))
+            val day = if (DateUtils.isToday(PodsRepository.lastCaseTime)) time
+            else DateFormat.getDateFormat(this).format(Date(PodsRepository.lastCaseTime)) + " " + time
+            b.caseView.state.text = getString(R.string.case_last, day)
+        } else if (liveCase == null) {
+            b.caseView.state.text = getString(R.string.case_hint)
+        }
 
         b.cardPermissions.visibility = if (Perms.hasBluetooth(this)) View.GONE else View.VISIBLE
 

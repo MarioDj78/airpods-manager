@@ -123,6 +123,7 @@ class PodsService : Service() {
         nm = getSystemService(NotificationManager::class.java)
         adapter = getSystemService(BluetoothManager::class.java)?.adapter
 
+        PodsRepository.restoreCase(prefs.lastCaseBattery.takeIf { it >= 0 }, prefs.lastCaseTime)
         createChannels()
         if (!startInForeground()) return
 
@@ -192,7 +193,9 @@ class PodsService : Service() {
         val title = s?.modelName
             ?: if (PodsRepository.connected) "Cuffie connesse" else "In attesa delle AirPods"
         val text = if (s != null) {
-            "Sx ${fmt(s.left, s.leftCharging)}  ·  Dx ${fmt(s.right, s.rightCharging)}  ·  Custodia ${fmt(s.caseBattery, s.caseCharging)}"
+            val caseText = s.caseBattery?.let { fmt(it, s.caseCharging) }
+                ?: PodsRepository.lastCaseBattery?.let { "$it% (ultima)" } ?: "--"
+            "Sx ${fmt(s.left, s.leftCharging)}  ·  Dx ${fmt(s.right, s.rightCharging)}  ·  Custodia $caseText"
         } else {
             "Apri la custodia o indossa le cuffie"
         }
@@ -307,6 +310,10 @@ class PodsService : Service() {
         ) return
 
         PodsRepository.setStatus(st)
+        st.caseBattery?.let {
+            if (it != prefs.lastCaseBattery) prefs.lastCaseBattery = it
+            prefs.lastCaseTime = st.timestamp
+        }
         updateNotification()
         if (PodsRepository.connected) {
             handleEar(st.podsInEar)

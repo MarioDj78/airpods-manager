@@ -22,6 +22,8 @@
     <string name="battery_opt">Disattiva ottimizzazione batteria (consigliato)</string>
     <string name="bt_settings">Impostazioni Bluetooth</string>
     <string name="footer" formatted="false">Le percentuali sono a scatti del 10%, come le trasmettono le AirPods. Se l\'app smette di aggiornarsi, disattiva l\'ottimizzazione batteria e consenti l\'avvio automatico nelle impostazioni dell\'app.</string>
+    <string name="case_last">Ultima lettura\n%1$s</string>
+    <string name="case_hint">Metti una cuffia nella custodia e aprila</string>
     <string name="channel_status">Stato AirPods</string>
     <string name="channel_alerts">Avvisi batteria</string>
 </resources>

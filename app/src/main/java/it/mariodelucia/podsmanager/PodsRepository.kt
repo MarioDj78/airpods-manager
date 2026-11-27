@@ -11,10 +11,20 @@ object PodsRepository {
     var deviceName: String? = null
         private set
 
+    /** Ultima batteria nota della custodia (la trasmette solo con una cuffia dentro). */
+    var lastCaseBattery: Int? = null
+        private set
+    var lastCaseTime: Long = 0L
+        private set
+
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
 
     fun setStatus(s: PodsStatus?) {
         status = s
+        s?.caseBattery?.let {
+            lastCaseBattery = it
+            lastCaseTime = s.timestamp
+        }
         notifyListeners()
     }
 
@@ -22,6 +32,13 @@ object PodsRepository {
         connected = isConnected
         deviceName = name
         notifyListeners()
+    }
+
+    fun restoreCase(level: Int?, time: Long) {
+        if (lastCaseBattery == null && level != null) {
+            lastCaseBattery = level
+            lastCaseTime = time
+        }
     }
 
     fun addListener(l: () -> Unit) {
