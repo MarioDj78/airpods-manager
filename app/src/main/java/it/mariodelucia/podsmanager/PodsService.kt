@@ -1,0 +1,387 @@
+package it.mariodelucia.podsmanager
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.view.KeyEvent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+
+/**
+ * Servizio in primo piano: ascolta le AirPods via Bluetooth LE, aggiorna la notifica,
+ * mette in pausa/riprende la musica quando togli/rimetti le cuffie e avvisa a batteria scarica.
+ */
+class PodsService : Service() {
+
+    companion object {
+        private const val CH_STATUS = "status"
+        private const val CH_ALERT = "alerts"
+        private const val NOTIF_ID = 1
+        private const val MIN_RSSI = -75          // ignora AirPods lontane (di altre persone)
+        private const val STALE_MS = 30_000L      // dopo 30 s senza segnale: "non rilevate"
+        private const val LOW_BATTERY = 20
+
+        fun start(ctx: Context) {
+            if (!Perms.hasBluetooth(ctx)) return
+            ContextCompat.startForegroundService(ctx, Intent(ctx, PodsService::class.java))
+        }
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var prefs: Prefs
+    private lateinit var audio: AudioManager
+    private lateinit var nm: NotificationManager
+    private var adapter: BluetoothAdapter? = null
+    private var a2dp: BluetoothProfile? = null
+
+    private var scanning = false
+    private var scanLowLatency = false
+    private var lastNotifText = ""
+
+    // Rilevamento orecchio
+    private var stableEarCount = -1
+    private var pendingEarCount = -1
+    private var pendingHits = 0
+    private var pausedByUs = false
+    private var earCountBeforePause = 0
+
+    private val lowBatteryAlerted = mutableSetOf<String>()
+
+    private val scanCallback = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            handleResult(result)
+        }
+
+        override fun onBatchScanResults(results: MutableList<ScanResult>) {
+            results.forEach { handleResult(it) }
+        }
+
+        override fun onScanFailed(errorCode: Int) {
+            scanning = false
+            handler.postDelayed({ updateScanning() }, 5_000)
+        }
+    }
+
+    private val btReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            handler.postDelayed({ refreshConnection() }, 600)
+        }
+    }
+
+    private val profileListener = object : BluetoothProfile.ServiceListener {
+        override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+            a2dp = proxy
+            refreshConnection()
+        }
+
+        override fun onServiceDisconnected(profile: Int) {
+            a2dp = null
+            refreshConnection()
+        }
+    }
+
+    private val staleCheck = object : Runnable {
+        override fun run() {
+            val s = PodsRepository.status
+            if (s != null && System.currentTimeMillis() - s.timestamp > STALE_MS) {
+                PodsRepository.setStatus(null)
+                updateNotification()
+            }
+            handler.postDelayed(this, 10_000)
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        prefs = Prefs(this)
+        audio = getSystemService(AudioManager::class.java)
+        nm = getSystemService(NotificationManager::class.java)
+        adapter = getSystemService(BluetoothManager::class.java)?.adapter
+
+        createChannels()
+        if (!startInForeground()) return
+
+        val filter = IntentFilter().apply {
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        }
+        ContextCompat.registerReceiver(this, btReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+
+        try {
+            adapter?.getProfileProxy(this, profileListener, BluetoothProfile.A2DP)
+        } catch (_: SecurityException) {
+        }
+
+        handler.post(staleCheck)
+        updateScanning()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        updateScanning()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        stopScan()
+        handler.removeCallbacksAndMessages(null)
+        try {
+            unregisterReceiver(btReceiver)
+        } catch (_: Exception) {
+        }
+        a2dp?.let { adapter?.closeProfileProxy(BluetoothProfile.A2DP, it) }
+        super.onDestroy()
+    }
+
+    // ---------- Foreground & notifiche ----------
+
+    private fun startInForeground(): Boolean {
+        return try {
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            } else 0
+            ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(), type)
+            true
+        } catch (_: Exception) {
+            stopSelf()
+            false
+        }
+    }
+
+    private fun createChannels() {
+        nm.createNotificationChannel(
+            NotificationChannel(CH_STATUS, getString(R.string.channel_status), NotificationManager.IMPORTANCE_LOW)
+                .apply { setShowBadge(false) }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_ALERT, getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_DEFAULT)
+        )
+    }
+
+    private fun fmt(v: Int?, charging: Boolean): String =
+        if (v == null) "--" else "$v%" + if (charging) " ⚡" else ""
+
+    private fun notificationText(): Pair<String, String> {
+        val s = PodsRepository.status
+        val title = s?.modelName
+            ?: if (PodsRepository.connected) "Cuffie connesse" else "In attesa delle AirPods"
+        val text = if (s != null) {
+            "Sx ${fmt(s.left, s.leftCharging)}  ·  Dx ${fmt(s.right, s.rightCharging)}  ·  Custodia ${fmt(s.caseBattery, s.caseCharging)}"
+        } else {
+            "Apri la custodia o indossa le cuffie"
+        }
+        return title to text
+    }
+
+    private fun buildNotification(): Notification {
+        val (title, text) = notificationText()
+        val pi = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return NotificationCompat.Builder(this, CH_STATUS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(pi)
+            .build()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun updateNotification() {
+        val (title, text) = notificationText()
+        val key = title + text
+        if (key == lastNotifText) return
+        lastNotifText = key
+        try {
+            nm.notify(NOTIF_ID, buildNotification())
+        } catch (_: Exception) {
+        }
+    }
+
+    // ---------- Connessione Bluetooth ----------
+
+    @SuppressLint("MissingPermission")
+    private fun refreshConnection() {
+        val devices = try {
+            a2dp?.connectedDevices ?: emptyList()
+        } catch (_: SecurityException) {
+            emptyList()
+        }
+        val name = try {
+            devices.firstOrNull()?.name
+        } catch (_: SecurityException) {
+            null
+        }
+        val connected = devices.isNotEmpty()
+        PodsRepository.setConnection(connected, name)
+        if (!connected) resetEarState()
+        updateScanning()
+        updateNotification()
+    }
+
+    // ---------- Scansione BLE ----------
+
+    @SuppressLint("MissingPermission")
+    private fun updateScanning() {
+        val ad = adapter ?: return
+        if (!ad.isEnabled || !Perms.hasBluetooth(this)) {
+            stopScan()
+            return
+        }
+        // Scansione veloce quando le cuffie sono connesse, a basso consumo altrimenti
+        val wantLowLatency = PodsRepository.connected
+        if (scanning && wantLowLatency == scanLowLatency) return
+        stopScan()
+
+        val scanner = ad.bluetoothLeScanner ?: return
+        val filter = ScanFilter.Builder()
+            .setManufacturerData(AirPodsParser.APPLE_COMPANY_ID, AirPodsParser.FILTER_DATA, AirPodsParser.FILTER_MASK)
+            .build()
+        val settings = ScanSettings.Builder()
+            .setScanMode(
+                if (wantLowLatency) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_LOW_POWER
+            )
+            .setReportDelay(0)
+            .build()
+        try {
+            scanner.startScan(listOf(filter), settings, scanCallback)
+            scanning = true
+            scanLowLatency = wantLowLatency
+        } catch (_: Exception) {
+            scanning = false
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopScan() {
+        if (!scanning) return
+        try {
+            adapter?.bluetoothLeScanner?.stopScan(scanCallback)
+        } catch (_: Exception) {
+        }
+        scanning = false
+    }
+
+    private fun handleResult(result: ScanResult) {
+        val data = result.scanRecord?.getManufacturerSpecificData(AirPodsParser.APPLE_COMPANY_ID)
+        val st = AirPodsParser.parse(data, result.rssi, System.currentTimeMillis()) ?: return
+        if (st.rssi < MIN_RSSI) return
+
+        // Se ci sono altre AirPods vicine, resta su quelle con il segnale più forte
+        val cur = PodsRepository.status
+        if (cur != null && cur.modelId != st.modelId &&
+            st.timestamp - cur.timestamp < 10_000 && st.rssi < cur.rssi
+        ) return
+
+        PodsRepository.setStatus(st)
+        updateNotification()
+        if (PodsRepository.connected) {
+            handleEar(st.podsInEar)
+            checkBattery(st)
+        }
+    }
+
+    // ---------- Pausa automatica ----------
+
+    private fun resetEarState() {
+        stableEarCount = -1
+        pendingEarCount = -1
+        pendingHits = 0
+        pausedByUs = false
+    }
+
+    private fun handleEar(count: Int) {
+        // Conferma il nuovo stato su 2 letture consecutive per evitare falsi allarmi
+        if (count == pendingEarCount) pendingHits++ else {
+            pendingEarCount = count
+            pendingHits = 1
+        }
+        if (pendingHits < 2 || count == stableEarCount) return
+
+        val prev = stableEarCount
+        stableEarCount = count
+        if (prev < 0) return
+
+        if (count < prev) {
+            val shouldPause = if (prefs.pauseOnOnePod) true else count == 0
+            if (prefs.autoPause && shouldPause && audio.isMusicActive) {
+                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                pausedByUs = true
+                earCountBeforePause = prev
+            }
+        } else {
+            val shouldResume = if (prefs.pauseOnOnePod) count >= earCountBeforePause else count > 0
+            if (pausedByUs && shouldResume) {
+                if (prefs.autoResume) sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+                pausedByUs = false
+            }
+        }
+    }
+
+    private fun sendMediaKey(code: Int) {
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    // ---------- Avviso batteria scarica ----------
+
+    private fun checkBattery(s: PodsStatus) {
+        if (!prefs.lowBatteryAlert) return
+        checkPod("sinistra", s.left, s.leftCharging, 101)
+        checkPod("destra", s.right, s.rightCharging, 102)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun checkPod(side: String, level: Int?, charging: Boolean, id: Int) {
+        if (level == null) return
+        if (charging || level > LOW_BATTERY + 10) {
+            lowBatteryAlerted.remove(side)
+            return
+        }
+        if (level <= LOW_BATTERY && lowBatteryAlerted.add(side)) {
+            val n = NotificationCompat.Builder(this, CH_ALERT)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Batteria scarica")
+                .setContentText("AirPod $side al $level%")
+                .setAutoCancel(true)
+                .build()
+            try {
+                nm.notify(id, n)
+            } catch (_: Exception) {
+            }
+        }
+    }
+}

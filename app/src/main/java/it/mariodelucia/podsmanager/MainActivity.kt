@@ -1,0 +1,123 @@
+package it.mariodelucia.podsmanager
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import it.mariodelucia.podsmanager.databinding.ActivityMainBinding
+import it.mariodelucia.podsmanager.databinding.ItemPodBinding
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var b: ActivityMainBinding
+    private lateinit var prefs: Prefs
+    private val listener: () -> Unit = { render() }
+
+    private val permLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            if (Perms.hasBluetooth(this)) PodsService.start(this)
+            render()
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        b = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(b.root)
+        prefs = Prefs(this)
+
+        b.left.label.text = getString(R.string.left)
+        b.right.label.text = getString(R.string.right)
+        b.caseView.label.text = getString(R.string.case_label)
+
+        b.swAutoPause.isChecked = prefs.autoPause
+        b.swOnePod.isChecked = prefs.pauseOnOnePod
+        b.swAutoResume.isChecked = prefs.autoResume
+        b.swLowBattery.isChecked = prefs.lowBatteryAlert
+        b.swBoot.isChecked = prefs.startOnBoot
+
+        b.swAutoPause.setOnCheckedChangeListener { _, v -> prefs.autoPause = v; render() }
+        b.swOnePod.setOnCheckedChangeListener { _, v -> prefs.pauseOnOnePod = v }
+        b.swAutoResume.setOnCheckedChangeListener { _, v -> prefs.autoResume = v }
+        b.swLowBattery.setOnCheckedChangeListener { _, v -> prefs.lowBatteryAlert = v }
+        b.swBoot.setOnCheckedChangeListener { _, v -> prefs.startOnBoot = v }
+
+        b.btnPermissions.setOnClickListener { permLauncher.launch(Perms.all()) }
+        b.btnBattery.setOnClickListener { requestIgnoreBatteryOptimizations() }
+        b.btnBluetooth.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+        }
+
+        if (Perms.hasBluetooth(this)) {
+            PodsService.start(this)
+        } else {
+            permLauncher.launch(Perms.all())
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        PodsRepository.addListener(listener)
+        if (Perms.hasBluetooth(this)) PodsService.start(this)
+        render()
+    }
+
+    override fun onStop() {
+        PodsRepository.removeListener(listener)
+        super.onStop()
+    }
+
+    private fun render() {
+        val s = PodsRepository.status
+        val connected = PodsRepository.connected
+
+        b.tvModel.text = s?.modelName ?: getString(R.string.not_detected)
+        b.tvConnection.text = if (connected) {
+            "Connesse" + (PodsRepository.deviceName?.let { " · $it" } ?: "")
+        } else {
+            getString(R.string.not_connected)
+        }
+        b.tvHint.visibility = if (s == null) View.VISIBLE else View.GONE
+
+        bindPod(b.left, s?.left, s?.leftCharging == true, s?.leftInEar == true, true)
+        bindPod(b.right, s?.right, s?.rightCharging == true, s?.rightInEar == true, true)
+        bindPod(b.caseView, s?.caseBattery, s?.caseCharging == true, false, false)
+
+        b.cardPermissions.visibility = if (Perms.hasBluetooth(this)) View.GONE else View.VISIBLE
+
+        val pm = getSystemService(PowerManager::class.java)
+        b.btnBattery.visibility =
+            if (pm.isIgnoringBatteryOptimizations(packageName)) View.GONE else View.VISIBLE
+
+        b.swOnePod.isEnabled = prefs.autoPause
+        b.swAutoResume.isEnabled = prefs.autoPause
+    }
+
+    private fun bindPod(v: ItemPodBinding, level: Int?, charging: Boolean, inEar: Boolean, isPod: Boolean) {
+        v.percent.text = level?.let { "$it%" } ?: "--"
+        v.progress.setProgressCompat(level ?: 0, true)
+        v.state.text = when {
+            level == null -> getString(R.string.unavailable)
+            charging -> getString(R.string.charging)
+            isPod && inEar -> getString(R.string.in_ear)
+            isPod -> getString(R.string.out_of_ear)
+            else -> ""
+        }
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun requestIgnoreBatteryOptimizations() {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(Uri.parse("package:$packageName"))
+            )
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+}

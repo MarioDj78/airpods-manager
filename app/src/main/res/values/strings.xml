@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pods Manager</string>
+    <string name="left">Sinistra</string>
+    <string name="right">Destra</string>
+    <string name="case_label">Custodia</string>
+    <string name="not_detected">AirPods non rilevate</string>
+    <string name="not_connected">Non connesse al telefono</string>
+    <string name="hint">Apri la custodia vicino al telefono o indossa le cuffie. I dati arrivano dopo qualche secondo.</string>
+    <string name="unavailable">Non disponibile</string>
+    <string name="charging">In carica ⚡</string>
+    <string name="in_ear">Nell\'orecchio</string>
+    <string name="out_of_ear">Fuori dall\'orecchio</string>
+    <string name="permissions_text">Per leggere batteria e sensori delle AirPods serve il permesso \"Dispositivi nelle vicinanze\".</string>
+    <string name="grant_permissions">Concedi permessi</string>
+    <string name="settings">Impostazioni</string>
+    <string name="auto_pause">Pausa automatica quando togli le cuffie</string>
+    <string name="one_pod">Pausa anche togliendone una sola</string>
+    <string name="auto_resume">Riprendi quando le rimetti</string>
+    <string name="low_battery" formatted="false">Avviso batteria scarica (20%)</string>
+    <string name="start_on_boot">Avvia all\'accensione del telefono</string>
+    <string name="battery_opt">Disattiva ottimizzazione batteria (consigliato)</string>
+    <string name="bt_settings">Impostazioni Bluetooth</string>
+    <string name="footer" formatted="false">Le percentuali sono a scatti del 10%, come le trasmettono le AirPods. Se l\'app smette di aggiornarsi, disattiva l\'ottimizzazione batteria e consenti l\'avvio automatico nelle impostazioni dell\'app.</string>
+    <string name="channel_status">Stato AirPods</string>
+    <string name="channel_alerts">Avvisi batteria</string>
+</resources>
