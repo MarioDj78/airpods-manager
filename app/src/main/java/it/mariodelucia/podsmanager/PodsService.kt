@@ -64,8 +64,6 @@ class PodsService : Service() {
 
     // Rilevamento orecchio
     private var stableEarCount = -1
-    private var pendingEarCount = -1
-    private var pendingHits = 0
     private var pausedByUs = false
     private var earCountBeforePause = 0
 
@@ -337,7 +335,7 @@ class PodsService : Service() {
         }
         updateNotification()
         if (PodsRepository.connected) {
-            handleEar(st.podsInEar)
+            handleEar(st)
             checkBattery(st)
         }
     }
@@ -346,32 +344,51 @@ class PodsService : Service() {
 
     private fun resetEarState() {
         stableEarCount = -1
-        pendingEarCount = -1
-        pendingHits = 0
+        candidateCount = -1
         pausedByUs = false
+        handler.removeCallbacks(confirmEar)
     }
 
-    private fun handleEar(count: Int) {
-        // Conferma il nuovo stato su 2 letture consecutive per evitare falsi allarmi
-        if (count == pendingEarCount) pendingHits++ else {
-            pendingEarCount = count
-            pendingHits = 1
+    private var candidateCount = -1
+    private var candidateSince = 0L
+    private val confirmEar = Runnable { commitCandidate(force = true) }
+
+    private fun handleEar(st: PodsStatus) {
+        val count = st.podsInEar
+        if (count == stableEarCount) {
+            if (candidateCount != -1) PodsRepository.log("Lettura $candidateCount scartata (torna $count)")
+            candidateCount = -1
+            handler.removeCallbacks(confirmEar)
+            return
         }
-        if (pendingHits < 2 || count == stableEarCount) return
+        if (count != candidateCount) {
+            candidateCount = count
+            candidateSince = st.timestamp
+            PodsRepository.log("Lettura: $count in orecchio [${st.rawHex.substring(15, 17)}]")
+            handler.removeCallbacks(confirmEar)
+            handler.postDelayed(confirmEar, 700)
+            return
+        }
+        commitCandidate(force = false)
+    }
+
+    private fun commitCandidate(force: Boolean) {
+        val count = candidateCount
+        if (count < 0) return
+        if (!force && System.currentTimeMillis() - candidateSince < 600) return
+        handler.removeCallbacks(confirmEar)
+        candidateCount = -1
 
         val prev = stableEarCount
         stableEarCount = count
         PodsRepository.musicActive = audio.isMusicActive
-        PodsRepository.log("Cuffie nelle orecchie: $count (prima: ${if (prev < 0) "?" else prev})")
+        PodsRepository.log("Confermato: $count in orecchio (prima: ${if (prev < 0) "?" else prev})")
         if (prev < 0) return
 
         if (count < prev) {
             val shouldPause = if (prefs.pauseOnOnePod) true else count == 0
-            if (prefs.autoPause && shouldPause && !audio.isMusicActive) {
-                PodsRepository.log("Nessuna musica in riproduzione: niente pausa")
-            }
-            if (prefs.autoPause && shouldPause && audio.isMusicActive) {
-                PodsRepository.log("Pausa inviata")
+            if (prefs.autoPause && shouldPause && !pausedByUs) {
+                PodsRepository.log("Pausa inviata (musica attiva: ${PodsRepository.musicActive})")
                 sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
                 pausedByUs = true
                 earCountBeforePause = prev
