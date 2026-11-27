@@ -24,6 +24,18 @@
     <string name="footer" formatted="false">Le percentuali sono a scatti del 10%, come le trasmettono le AirPods. Se l\'app smette di aggiornarsi, disattiva l\'ottimizzazione batteria e consenti l\'avvio automatico nelle impostazioni dell\'app.</string>
     <string name="case_last">Ultima lettura %1$s</string>
     <string name="case_hint">Metti una cuffia nella custodia e aprila</string>
+    <string name="listening_mode">Modalità d\'ascolto</string>
+    <string name="mode_off">Spento</string>
+    <string name="mode_anc">Riduzione rumore</string>
+    <string name="mode_transparency">Trasparenza</string>
+    <string name="mode_adaptive">Adattiva</string>
+    <string name="conversation_awareness">Conversazione adattiva</string>
+    <string name="personalized_volume">Volume personalizzato</string>
+    <string name="case_sounds">Suoni della custodia</string>
+    <string name="aacp_active">Collegamento diretto attivo: comandi e batteria all\'1%.</string>
+    <string name="aacp_waiting">Collega le AirPods al telefono per usare i comandi.</string>
+    <string name="aacp_connecting">Collegamento diretto in corso…</string>
+    <string name="aacp_failed">Collegamento diretto non riuscito. Riprovo alla prossima connessione.</string>
     <string name="diagnostics">Diagnostica</string>
     <string name="diagnostics_show">Mostra diagnostica ›</string>
     <string name="diagnostics_hide">Nascondi diagnostica ‹</string>

@@ -106,6 +106,87 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- Controlli audio (collegamento diretto) -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="28dp"
+            android:layout_marginBottom="10dp"
+            android:letterSpacing="0.15"
+            android:text="CONTROLLI AUDIO"
+            android:textColor="#99FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <TextView
+                android:id="@+id/tvAacp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#99FFFFFF"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="@string/listening_mode"
+                android:textColor="#E6FFFFFF"
+                android:textSize="15sp" />
+
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/toggleMode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnModeOff"
+                    style="@style/ModeButton"
+                    android:text="@string/mode_off" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnModeAnc"
+                    style="@style/ModeButton"
+                    android:text="@string/mode_anc" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnModeTransparency"
+                    style="@style/ModeButton"
+                    android:text="@string/mode_transparency" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnModeAdaptive"
+                    style="@style/ModeButton"
+                    android:text="@string/mode_adaptive" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swConversation"
+                style="@style/SettingSwitch"
+                android:layout_marginTop="8dp"
+                android:text="@string/conversation_awareness" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swPersonalVolume"
+                style="@style/SettingSwitch"
+                android:text="@string/personalized_volume" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swCaseSounds"
+                style="@style/SettingSwitch"
+                android:text="@string/case_sounds" />
+        </LinearLayout>
+
         <!-- Permessi -->
         <LinearLayout
             android:id="@+id/cardPermissions"

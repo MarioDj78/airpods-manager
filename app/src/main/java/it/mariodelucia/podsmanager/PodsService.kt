@@ -45,6 +45,14 @@ class PodsService : Service() {
         private const val STALE_MS = 30_000L      // dopo 30 s senza segnale: "non rilevate"
         private const val LOW_BATTERY = 20
 
+        /** Client del collegamento diretto, usato anche dall'interfaccia per i comandi. */
+        @Volatile
+        var aacp: AacpClient? = null
+
+        fun sendControl(id: Int, value: Int) {
+            aacp?.takeIf { it.connected }?.send(AacpClient.control(id, value))
+        }
+
         fun start(ctx: Context) {
             if (!Perms.hasBluetooth(ctx)) return
             ContextCompat.startForegroundService(ctx, Intent(ctx, PodsService::class.java))
@@ -68,6 +76,8 @@ class PodsService : Service() {
     private var earCountBeforePause = 0
 
     private val lowBatteryAlerted = mutableSetOf<String>()
+    private var lastAacpAttempt = 0L
+    private var aacpDevice: BluetoothDevice? = null
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
@@ -139,6 +149,11 @@ class PodsService : Service() {
         } catch (_: SecurityException) {
         }
 
+        aacp = AacpClient(
+            onPacket = { p -> handler.post { onAacpPacket(p) } },
+            onState = { ok, info -> handler.post { onAacpState(ok, info) } }
+        )
+
         handler.post(staleCheck)
         updateScanning()
     }
@@ -149,6 +164,8 @@ class PodsService : Service() {
     }
 
     override fun onDestroy() {
+        aacp?.close()
+        aacp = null
         stopScan()
         handler.removeCallbacksAndMessages(null)
         try {
@@ -192,9 +209,10 @@ class PodsService : Service() {
         val title = s?.modelName
             ?: if (PodsRepository.connected) "Cuffie connesse" else "In attesa delle AirPods"
         val text = if (s != null) {
-            val caseText = s.caseBattery?.let { fmt(it, s.caseCharging) }
+            val caseText = PodsRepository.preciseCase?.let { fmt(it, PodsRepository.preciseCaseCharging) }
+                ?: s.caseBattery?.let { fmt(it, s.caseCharging) }
                 ?: PodsRepository.lastCaseBattery?.let { "$it% (ultima)" } ?: "--"
-            "Sx ${fmt(s.left, s.leftCharging)}  ·  Dx ${fmt(s.right, s.rightCharging)}  ·  Custodia $caseText"
+            "Sx ${fmt(PodsRepository.leftLevel(), PodsRepository.leftCharging())}  ·  Dx ${fmt(PodsRepository.rightLevel(), PodsRepository.rightCharging())}  ·  Custodia $caseText"
         } else {
             "Apri la custodia o indossa le cuffie"
         }
@@ -267,6 +285,15 @@ class PodsService : Service() {
         }
         PodsRepository.setConnection(connected, name)
         if (!connected) resetEarState()
+
+        // Collegamento diretto: prova quando le cuffie sono connesse (max 1 tentativo ogni 30 s)
+        val dev = devices.firstOrNull()
+        if (dev != null) {
+            aacpDevice = dev
+            tryAacp()
+        } else if (!connected) {
+            aacp?.close()
+        }
         updateScanning()
         updateNotification()
     }
@@ -343,8 +370,99 @@ class PodsService : Service() {
         }
         updateNotification()
         if (PodsRepository.connected) {
-            handleEar(st)
+            if (!PodsRepository.aacpConnected) handleEar(st)
             checkBattery(st)
+        }
+    }
+
+    // ---------- Collegamento diretto (AACP) ----------
+
+    private fun tryAacp() {
+        val client = aacp ?: return
+        val dev = aacpDevice ?: return
+        if (client.connected) return
+        val now = System.currentTimeMillis()
+        if (now - lastAacpAttempt < 30_000) return
+        lastAacpAttempt = now
+        PodsRepository.aacpInfo = "collegamento in corso…"
+        PodsRepository.changed()
+        client.connect(dev)
+    }
+
+    private fun onAacpState(ok: Boolean, info: String) {
+        if (ok) {
+            PodsRepository.aacpConnected = true
+            PodsRepository.aacpInfo = "attivo"
+            PodsRepository.log("Collegamento diretto attivo")
+            resetEarState()
+        } else {
+            val wasConnected = PodsRepository.aacpConnected
+            PodsRepository.resetAacp()
+            PodsRepository.aacpInfo = info
+            PodsRepository.log("Collegamento diretto: $info")
+            resetEarState()
+            // Se era attivo e le cuffie sono ancora connesse, riprova
+            if (wasConnected && PodsRepository.connected) {
+                lastAacpAttempt = 0L
+                handler.postDelayed({ tryAacp() }, 3_000)
+            }
+        }
+        PodsRepository.changed()
+        updateNotification()
+    }
+
+    private fun onAacpPacket(p: ByteArray) {
+        if (p.size < 6 || p[0].toInt() != 0x04 || p[2].toInt() != 0x04) return
+        fun u(i: Int) = if (i < p.size) p[i].toInt() and 0xFF else -1
+        when (u(4)) {
+            0x04 -> { // Batteria precisa
+                val count = u(6)
+                var i = 7
+                repeat(count) {
+                    if (i + 3 >= p.size) return@repeat
+                    val comp = u(i)
+                    val level = u(i + 2)
+                    val st = u(i + 3)
+                    val value = if (st == 0x04 || level !in 0..100) null else level
+                    val charging = st == 0x01
+                    when (comp) {
+                        0x04 -> { PodsRepository.preciseLeft = value; PodsRepository.preciseLeftCharging = charging }
+                        0x02 -> { PodsRepository.preciseRight = value; PodsRepository.preciseRightCharging = charging }
+                        0x08 -> { PodsRepository.preciseCase = value; PodsRepository.preciseCaseCharging = charging }
+                    }
+                    i += 5
+                }
+                PodsRepository.preciseCase?.let {
+                    prefs.lastCaseBattery = it
+                    prefs.lastCaseTime = System.currentTimeMillis()
+                }
+                if (PodsRepository.connected) {
+                    checkPod("sinistra", PodsRepository.preciseLeft, PodsRepository.preciseLeftCharging, 101)
+                    checkPod("destra", PodsRepository.preciseRight, PodsRepository.preciseRightCharging, 102)
+                }
+                PodsRepository.changed()
+                updateNotification()
+            }
+            0x06 -> { // Rilevamento orecchio: 00 = nell'orecchio, 01 = fuori, 02 = custodia
+                if (p.size < 8) return
+                val count = (if (u(6) == 0) 1 else 0) + (if (u(7) == 0) 1 else 0)
+                PodsRepository.log("Orecchio (diretto): $count")
+                if (PodsRepository.connected && count != stableEarCount) {
+                    candidateCount = count
+                    commitCandidate(force = true)
+                }
+            }
+            0x09 -> { // Stato dei controlli
+                val id = u(6)
+                val v = u(7)
+                when (id) {
+                    AacpClient.ID_LISTENING_MODE -> PodsRepository.listeningMode = v
+                    AacpClient.ID_CONVERSATION_AWARENESS -> PodsRepository.conversationAwareness = v == 1
+                    AacpClient.ID_PERSONALIZED_VOLUME -> PodsRepository.personalizedVolume = v == 1
+                    AacpClient.ID_CASE_SOUNDS -> PodsRepository.caseSounds = v == 1
+                }
+                PodsRepository.changed()
+            }
         }
     }
 

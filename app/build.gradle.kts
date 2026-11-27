@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "it.mariodelucia.podsmanager"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 35
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
@@ -56,4 +56,5 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
 }

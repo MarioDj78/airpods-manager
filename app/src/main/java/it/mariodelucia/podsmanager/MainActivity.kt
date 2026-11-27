@@ -27,7 +27,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var b: ActivityMainBinding
     private lateinit var prefs: Prefs
-    private val listener: () -> Unit = { render() }
+    private val listener: () -> Unit = { runOnUiThread { render() } }
+    private var updatingUi = false
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -64,6 +65,29 @@ class MainActivity : AppCompatActivity() {
         b.swAutoResume.setOnCheckedChangeListener { _, v -> prefs.autoResume = v }
         b.swLowBattery.setOnCheckedChangeListener { _, v -> prefs.lowBatteryAlert = v }
         b.swBoot.setOnCheckedChangeListener { _, v -> prefs.startOnBoot = v }
+
+        // Controlli audio
+        b.toggleMode.addOnButtonCheckedListener { _, id, checked ->
+            if (!checked || updatingUi) return@addOnButtonCheckedListener
+            val mode = when (id) {
+                R.id.btnModeOff -> AacpClient.MODE_OFF
+                R.id.btnModeAnc -> AacpClient.MODE_ANC
+                R.id.btnModeTransparency -> AacpClient.MODE_TRANSPARENCY
+                else -> AacpClient.MODE_ADAPTIVE
+            }
+            // "Spento" va prima abilitato sulle cuffie
+            if (mode == AacpClient.MODE_OFF) PodsService.sendControl(AacpClient.ID_ALLOW_OFF, 1)
+            PodsService.sendControl(AacpClient.ID_LISTENING_MODE, mode)
+        }
+        b.swConversation.setOnCheckedChangeListener { _, v ->
+            if (!updatingUi) PodsService.sendControl(AacpClient.ID_CONVERSATION_AWARENESS, if (v) 1 else 2)
+        }
+        b.swPersonalVolume.setOnCheckedChangeListener { _, v ->
+            if (!updatingUi) PodsService.sendControl(AacpClient.ID_PERSONALIZED_VOLUME, if (v) 1 else 2)
+        }
+        b.swCaseSounds.setOnCheckedChangeListener { _, v ->
+            if (!updatingUi) PodsService.sendControl(AacpClient.ID_CASE_SOUNDS, if (v) 1 else 2)
+        }
 
         b.btnPermissions.setOnClickListener { permLauncher.launch(Perms.all()) }
         b.btnBattery.setOnClickListener { requestIgnoreBatteryOptimizations() }
@@ -103,11 +127,14 @@ class MainActivity : AppCompatActivity() {
         b.dotConnection.background.mutate().setTint(
             if (connected) COLOR_GOOD else Color.parseColor("#66FFFFFF")
         )
-        b.tvHint.visibility = if (s == null) View.VISIBLE else View.GONE
+        b.tvHint.visibility =
+            if (s == null && PodsRepository.preciseLeft == null && PodsRepository.preciseRight == null) View.VISIBLE else View.GONE
+        if (s == null && PodsRepository.aacpConnected) b.tvModel.text = PodsRepository.deviceName ?: "AirPods"
+        renderControls()
 
-        bindPod(b.left, s?.left, s?.leftCharging == true, s?.leftInEar == true, true)
-        bindPod(b.right, s?.right, s?.rightCharging == true, s?.rightInEar == true, true)
-        val liveCase = s?.caseBattery
+        bindPod(b.left, PodsRepository.leftLevel(), PodsRepository.leftCharging(), s?.leftInEar == true, true)
+        bindPod(b.right, PodsRepository.rightLevel(), PodsRepository.rightCharging(), s?.rightInEar == true, true)
+        val liveCase = PodsRepository.preciseCase ?: s?.caseBattery
         val lastCase = PodsRepository.lastCaseBattery
         bindPod(b.caseView, liveCase ?: lastCase, s?.caseCharging == true, false, false)
         if (liveCase == null) b.caseView.icon.alpha = 0.55f
@@ -129,6 +156,7 @@ class MainActivity : AppCompatActivity() {
         b.tvDebug.text = buildString {
             append("Pacchetti ricevuti: ${PodsRepository.packetCount}\n")
             append("Connessione: ${PodsRepository.connectionSource}\n")
+            append("Collegamento diretto: ${PodsRepository.aacpInfo}\n")
             if (s != null) {
                 append("Dati: ${s.rawHex}\n")
                 append("Segnale: ${s.rssi} dBm · modello 0x%04X\n".format(s.modelId))
@@ -140,6 +168,35 @@ class MainActivity : AppCompatActivity() {
 
         b.swOnePod.isEnabled = prefs.autoPause
         b.swAutoResume.isEnabled = prefs.autoPause
+    }
+
+    private fun renderControls() {
+        val active = PodsRepository.aacpConnected
+        b.tvAacp.text = when {
+            active -> getString(R.string.aacp_active)
+            !PodsRepository.connected -> getString(R.string.aacp_waiting)
+            PodsRepository.aacpInfo.startsWith("collegamento in corso") -> getString(R.string.aacp_connecting)
+            else -> getString(R.string.aacp_failed)
+        }
+        updatingUi = true
+        try {
+            for (v in listOf(b.toggleMode, b.btnModeOff, b.btnModeAnc, b.btnModeTransparency, b.btnModeAdaptive,
+                b.swConversation, b.swPersonalVolume, b.swCaseSounds)) {
+                v.isEnabled = active
+                v.alpha = if (active) 1f else 0.4f
+            }
+            when (PodsRepository.listeningMode) {
+                AacpClient.MODE_OFF -> b.toggleMode.check(R.id.btnModeOff)
+                AacpClient.MODE_ANC -> b.toggleMode.check(R.id.btnModeAnc)
+                AacpClient.MODE_TRANSPARENCY -> b.toggleMode.check(R.id.btnModeTransparency)
+                AacpClient.MODE_ADAPTIVE -> b.toggleMode.check(R.id.btnModeAdaptive)
+            }
+            PodsRepository.conversationAwareness?.let { b.swConversation.isChecked = it }
+            PodsRepository.personalizedVolume?.let { b.swPersonalVolume.isChecked = it }
+            PodsRepository.caseSounds?.let { b.swCaseSounds.isChecked = it }
+        } finally {
+            updatingUi = false
+        }
     }
 
     private fun levelColor(level: Int?): Int = when {

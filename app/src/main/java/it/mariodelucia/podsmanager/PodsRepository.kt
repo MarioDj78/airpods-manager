@@ -17,6 +17,39 @@ object PodsRepository {
     var lastCaseTime: Long = 0L
         private set
 
+    // Collegamento diretto (AACP)
+    var aacpConnected = false
+    var aacpInfo: String = "non ancora provato"
+    var listeningMode: Int? = null
+    var conversationAwareness: Boolean? = null
+    var personalizedVolume: Boolean? = null
+    var caseSounds: Boolean? = null
+    var preciseLeft: Int? = null
+    var preciseRight: Int? = null
+    var preciseCase: Int? = null
+    var preciseLeftCharging = false
+    var preciseRightCharging = false
+    var preciseCaseCharging = false
+
+    fun resetAacp() {
+        aacpConnected = false
+        listeningMode = null
+        conversationAwareness = null
+        personalizedVolume = null
+        caseSounds = null
+        preciseLeft = null
+        preciseRight = null
+        preciseCase = null
+    }
+
+    /** Batterie da mostrare: quelle precise se disponibili, altrimenti quelle BLE. */
+    fun leftLevel(): Int? = preciseLeft ?: status?.left
+    fun rightLevel(): Int? = preciseRight ?: status?.right
+    fun leftCharging(): Boolean = if (preciseLeft != null) preciseLeftCharging else status?.leftCharging == true
+    fun rightCharging(): Boolean = if (preciseRight != null) preciseRightCharging else status?.rightCharging == true
+
+    fun changed() = notifyListeners()
+
     // Diagnostica
     var packetCount: Long = 0L
         private set
