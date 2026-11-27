@@ -17,6 +17,26 @@ object PodsRepository {
     var lastCaseTime: Long = 0L
         private set
 
+    // Diagnostica
+    var packetCount: Long = 0L
+        private set
+    var connectionSource: String = "-"
+    var musicActive: Boolean = false
+    private val events = ArrayDeque<String>()
+
+    fun countPacket() {
+        packetCount++
+    }
+
+    fun log(msg: String) {
+        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ITALY).format(java.util.Date())
+        events.addFirst("$t  $msg")
+        while (events.size > 12) events.removeLast()
+        notifyListeners()
+    }
+
+    fun eventsText(): String = events.joinToString("\n")
+
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
 
     fun setStatus(s: PodsStatus?) {

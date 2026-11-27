@@ -17,7 +17,8 @@ data class PodsStatus(
     val leftInEar: Boolean,
     val rightInEar: Boolean,
     val rssi: Int,
-    val timestamp: Long
+    val timestamp: Long,
+    val rawHex: String
 ) {
     val podsInEar: Int
         get() = (if (leftInEar) 1 else 0) + (if (rightInEar) 1 else 0)
@@ -66,8 +67,17 @@ object AirPodsParser {
         val secondaryCharging = (charge and 0x02) != 0
         val caseCharging = (charge and 0x04) != 0
 
-        val primaryInEar = (status and 0x02) != 0
-        val secondaryInEar = (status and 0x08) != 0
+        // In-ear: bit 1 = cuffia che trasmette, bit 3 = l'altra. Va corretto con il bit 6
+        // ("la cuffia che trasmette è nella custodia"): xor = leftIsPrimary XOR thisInCase
+        val thisInCase = (status and 0x40) != 0
+        val xorFactor = leftIsPrimary xor thisInCase
+        val bit1 = (status and 0x02) != 0
+        val bit3 = (status and 0x08) != 0
+        val leftCh = if (leftIsPrimary) primaryCharging else secondaryCharging
+        val rightCh = if (leftIsPrimary) secondaryCharging else primaryCharging
+        // Una cuffia in carica è nella custodia, quindi non nell'orecchio
+        val leftEar = (if (xorFactor) bit3 else bit1) && !leftCh
+        val rightEar = (if (xorFactor) bit1 else bit3) && !rightCh
 
         return PodsStatus(
             modelId = modelId,
@@ -75,13 +85,14 @@ object AirPodsParser {
             left = if (leftIsPrimary) primaryLevel else secondaryLevel,
             right = if (leftIsPrimary) secondaryLevel else primaryLevel,
             caseBattery = caseLevel,
-            leftCharging = if (leftIsPrimary) primaryCharging else secondaryCharging,
-            rightCharging = if (leftIsPrimary) secondaryCharging else primaryCharging,
+            leftCharging = leftCh,
+            rightCharging = rightCh,
             caseCharging = caseCharging,
-            leftInEar = if (leftIsPrimary) primaryInEar else secondaryInEar,
-            rightInEar = if (leftIsPrimary) secondaryInEar else primaryInEar,
+            leftInEar = leftEar,
+            rightInEar = rightEar,
             rssi = rssi,
-            timestamp = now
+            timestamp = now,
+            rawHex = data.take(11).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
         )
     }
 

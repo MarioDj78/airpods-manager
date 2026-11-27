@@ -106,6 +106,18 @@ class MainActivity : AppCompatActivity() {
         b.btnBattery.visibility =
             if (pm.isIgnoringBatteryOptimizations(packageName)) View.GONE else View.VISIBLE
 
+        b.tvDebug.text = buildString {
+            append("Pacchetti ricevuti: ${PodsRepository.packetCount}\n")
+            append("Connessione: ${PodsRepository.connectionSource}\n")
+            if (s != null) {
+                append("Dati: ${s.rawHex}\n")
+                append("Segnale: ${s.rssi} dBm · modello 0x%04X\n".format(s.modelId))
+                append("In-ear: sx=${s.leftInEar} dx=${s.rightInEar}\n")
+            }
+            append("\n")
+            append(PodsRepository.eventsText())
+        }
+
         b.swOnePod.isEnabled = prefs.autoPause
         b.swAutoResume.isEnabled = prefs.autoPause
     }

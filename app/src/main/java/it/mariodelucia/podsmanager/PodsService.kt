@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
@@ -40,7 +41,7 @@ class PodsService : Service() {
         private const val CH_STATUS = "status"
         private const val CH_ALERT = "alerts"
         private const val NOTIF_ID = 1
-        private const val MIN_RSSI = -75          // ignora AirPods lontane (di altre persone)
+        private const val MIN_RSSI = -85          // ignora AirPods lontane (di altre persone)
         private const val STALE_MS = 30_000L      // dopo 30 s senza segnale: "non rilevate"
         private const val LOW_BATTERY = 20
 
@@ -248,7 +249,24 @@ class PodsService : Service() {
         } catch (_: SecurityException) {
             null
         }
-        val connected = devices.isNotEmpty()
+        // Riserva: uscita audio Bluetooth attiva (non richiede permessi)
+        val audioBt = try {
+            audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+            }
+        } catch (_: Exception) {
+            false
+        }
+        val connected = devices.isNotEmpty() || audioBt
+        PodsRepository.connectionSource = when {
+            devices.isNotEmpty() -> "A2DP"
+            audioBt -> "uscita audio"
+            a2dp == null -> "nessuna (profilo A2DP non disponibile)"
+            else -> "nessuna"
+        }
+        if (connected != PodsRepository.connected) {
+            PodsRepository.log(if (connected) "Cuffie connesse (${PodsRepository.connectionSource})" else "Cuffie disconnesse")
+        }
         PodsRepository.setConnection(connected, name)
         if (!connected) resetEarState()
         updateScanning()
@@ -302,6 +320,9 @@ class PodsService : Service() {
         val data = result.scanRecord?.getManufacturerSpecificData(AirPodsParser.APPLE_COMPANY_ID)
         val st = AirPodsParser.parse(data, result.rssi, System.currentTimeMillis()) ?: return
         if (st.rssi < MIN_RSSI) return
+        PodsRepository.countPacket()
+        // Se la connessione non risulta ancora, ricontrolla (es. A2DP non ancora pronto)
+        if (!PodsRepository.connected && PodsRepository.packetCount % 20 == 0L) refreshConnection()
 
         // Se ci sono altre AirPods vicine, resta su quelle con il segnale più forte
         val cur = PodsRepository.status
@@ -340,11 +361,17 @@ class PodsService : Service() {
 
         val prev = stableEarCount
         stableEarCount = count
+        PodsRepository.musicActive = audio.isMusicActive
+        PodsRepository.log("Cuffie nelle orecchie: $count (prima: ${if (prev < 0) "?" else prev})")
         if (prev < 0) return
 
         if (count < prev) {
             val shouldPause = if (prefs.pauseOnOnePod) true else count == 0
+            if (prefs.autoPause && shouldPause && !audio.isMusicActive) {
+                PodsRepository.log("Nessuna musica in riproduzione: niente pausa")
+            }
             if (prefs.autoPause && shouldPause && audio.isMusicActive) {
+                PodsRepository.log("Pausa inviata")
                 sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
                 pausedByUs = true
                 earCountBeforePause = prev
@@ -352,7 +379,10 @@ class PodsService : Service() {
         } else {
             val shouldResume = if (prefs.pauseOnOnePod) count >= earCountBeforePause else count > 0
             if (pausedByUs && shouldResume) {
-                if (prefs.autoResume) sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+                if (prefs.autoResume) {
+                    PodsRepository.log("Ripresa inviata")
+                    sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+                }
                 pausedByUs = false
             }
         }
