@@ -76,6 +76,8 @@ class MainActivity : AppCompatActivity() {
                 else -> AacpClient.MODE_ADAPTIVE
             }
             // "Spento" va prima abilitato sulle cuffie
+            PodsRepository.requestedMode = mode
+            PodsRepository.requestedAt = System.currentTimeMillis()
             if (mode == AacpClient.MODE_OFF) PodsService.sendControl(AacpClient.ID_ALLOW_OFF, 1)
             PodsService.sendControl(AacpClient.ID_LISTENING_MODE, mode)
         }
@@ -185,7 +187,9 @@ class MainActivity : AppCompatActivity() {
                 v.isEnabled = active
                 v.alpha = if (active) 1f else 0.4f
             }
-            when (PodsRepository.listeningMode) {
+            // Subito dopo un tocco mostra la scelta, finché le cuffie non rispondono
+            val recent = System.currentTimeMillis() - PodsRepository.requestedAt < 3_000
+            when (if (recent) PodsRepository.requestedMode else PodsRepository.listeningMode) {
                 AacpClient.MODE_OFF -> b.toggleMode.check(R.id.btnModeOff)
                 AacpClient.MODE_ANC -> b.toggleMode.check(R.id.btnModeAnc)
                 AacpClient.MODE_TRANSPARENCY -> b.toggleMode.check(R.id.btnModeTransparency)

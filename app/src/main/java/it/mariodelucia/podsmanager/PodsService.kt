@@ -50,7 +50,13 @@ class PodsService : Service() {
         var aacp: AacpClient? = null
 
         fun sendControl(id: Int, value: Int) {
-            aacp?.takeIf { it.connected }?.send(AacpClient.control(id, value))
+            val client = aacp
+            if (client == null || !client.connected) {
+                PodsRepository.log("Comando 0x%02X=%d non inviato: collegamento non attivo".format(id, value))
+                return
+            }
+            PodsRepository.log("Inviato: 0x%02X = %d".format(id, value))
+            client.send(AacpClient.control(id, value))
         }
 
         fun start(ctx: Context) {
@@ -443,11 +449,12 @@ class PodsService : Service() {
                 PodsRepository.changed()
                 updateNotification()
             }
+            0x2B, 0x0F -> {}
             0x06 -> { // Rilevamento orecchio: 00 = nell'orecchio, 01 = fuori, 02 = custodia
                 if (p.size < 8) return
                 val count = (if (u(6) == 0) 1 else 0) + (if (u(7) == 0) 1 else 0)
-                PodsRepository.log("Orecchio (diretto): $count")
                 if (PodsRepository.connected && count != stableEarCount) {
+                    PodsRepository.log("Orecchio (diretto): $count")
                     candidateCount = count
                     commitCandidate(force = true)
                 }
@@ -455,6 +462,7 @@ class PodsService : Service() {
             0x09 -> { // Stato dei controlli
                 val id = u(6)
                 val v = u(7)
+                PodsRepository.log("Ricevuto: 0x%02X = %d".format(id, v))
                 when (id) {
                     AacpClient.ID_LISTENING_MODE -> PodsRepository.listeningMode = v
                     AacpClient.ID_CONVERSATION_AWARENESS -> PodsRepository.conversationAwareness = v == 1
@@ -462,6 +470,10 @@ class PodsService : Service() {
                     AacpClient.ID_CASE_SOUNDS -> PodsRepository.caseSounds = v == 1
                 }
                 PodsRepository.changed()
+            }
+            else -> {
+                val hex = p.take(16).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+                PodsRepository.log("Pacchetto: $hex")
             }
         }
     }

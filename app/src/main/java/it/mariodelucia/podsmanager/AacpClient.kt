@@ -60,26 +60,42 @@ class AacpClient(
         connecting = true
         Thread({
             var reason = "collegamento chiuso"
+            var reader: Thread? = null
             try {
                 val s = openSocket(device)
                 socket = s
+                handshakeAck = false
+                featuresAck = false
+
+                // Lettura in un thread separato, così possiamo aspettare le conferme
+                reader = Thread({
+                    try {
+                        val input = s.inputStream
+                        val buf = ByteArray(2048)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            val p = buf.copyOf(n)
+                            if (n >= 4 && p[0].toInt() == 0x01 && p[2].toInt() == 0x04) handshakeAck = true
+                            if (n >= 6 && p[0].toInt() == 0x04 && (p[4].toInt() and 0xFF) == 0x2B) featuresAck = true
+                            onPacket(p)
+                        }
+                    } catch (_: Throwable) {
+                    }
+                }, "aacp-read").apply { isDaemon = true; start() }
+
                 val out = s.outputStream
                 out.write(HANDSHAKE)
-                Thread.sleep(200)
+                waitFor(2_000) { handshakeAck }
                 out.write(SET_FEATURES)
-                Thread.sleep(200)
+                waitFor(2_000) { featuresAck }
                 out.write(REQUEST_NOTIFICATIONS)
+                Thread.sleep(300)
+
                 connected = true
                 connecting = false
-                onState(true, "attivo")
-
-                val input = s.inputStream
-                val buf = ByteArray(2048)
-                while (true) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    onPacket(buf.copyOf(n))
-                }
+                onState(true, "attivo (conferme: avvio=${yn(handshakeAck)}, funzioni=${yn(featuresAck)})")
+                reader.join()
             } catch (e: Throwable) {
                 reason = "${e.javaClass.simpleName}: ${e.message}"
             } finally {
@@ -93,6 +109,19 @@ class AacpClient(
                 onState(false, reason)
             }
         }, "aacp").apply { isDaemon = true }.start()
+    }
+
+    @Volatile
+    private var handshakeAck = false
+
+    @Volatile
+    private var featuresAck = false
+
+    private fun yn(b: Boolean) = if (b) "sì" else "no"
+
+    private fun waitFor(timeoutMs: Long, cond: () -> Boolean) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (!cond() && System.currentTimeMillis() < end) Thread.sleep(25)
     }
 
     fun send(packet: ByteArray) {

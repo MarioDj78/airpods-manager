@@ -21,6 +21,8 @@ object PodsRepository {
     var aacpConnected = false
     var aacpInfo: String = "non ancora provato"
     var listeningMode: Int? = null
+    var requestedMode: Int? = null
+    var requestedAt: Long = 0L
     var conversationAwareness: Boolean? = null
     var personalizedVolume: Boolean? = null
     var caseSounds: Boolean? = null
@@ -64,7 +66,7 @@ object PodsRepository {
     fun log(msg: String) {
         val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ITALY).format(java.util.Date())
         events.addFirst("$t  $msg")
-        while (events.size > 12) events.removeLast()
+        while (events.size > 30) events.removeLast()
         notifyListeners()
     }
 
