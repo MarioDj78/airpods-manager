@@ -6,8 +6,8 @@
     android:orientation="vertical">
 
     <FrameLayout
-        android:layout_width="96dp"
-        android:layout_height="96dp">
+        android:layout_width="84dp"
+        android:layout_height="84dp">
 
         <it.mariodelucia.podsmanager.BatteryRingView
             android:id="@+id/ring"
@@ -16,8 +16,8 @@
 
         <ImageView
             android:id="@+id/icon"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:layout_gravity="center"
             android:importantForAccessibility="no"
             android:src="@drawable/ic_bud" />

@@ -58,10 +58,18 @@ object BatteryPopup {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.BOTTOM }
+
+        // Tiene il popup sopra la barra di navigazione (schermi edge-to-edge)
+        val basePad = b.root.paddingBottom
+        b.root.setOnApplyWindowInsetsListener { v, insets ->
+            val nav = androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets)
+                .getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, basePad + nav)
+            insets
+        }
 
         val manager = app.getSystemService(WindowManager::class.java)
         try {
