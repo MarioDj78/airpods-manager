@@ -57,7 +57,16 @@ class PodsService : Service() {
             }
             PodsRepository.log("Inviato: 0x%02X = %d".format(id, value))
             client.send(AacpClient.control(id, value))
+            val sentAt = System.currentTimeMillis()
+            mainHandler.postDelayed({
+                if ((lastControlRx[id] ?: 0L) < sentAt) {
+                    PodsRepository.log("Nessuna risposta dalle cuffie a 0x%02X".format(id))
+                }
+            }, 2_500)
         }
+
+        private val mainHandler = Handler(Looper.getMainLooper())
+        private val lastControlRx = mutableMapOf<Int, Long>()
 
         fun start(ctx: Context) {
             if (!Perms.hasBluetooth(ctx)) return
@@ -376,8 +385,10 @@ class PodsService : Service() {
         }
         updateNotification()
         if (PodsRepository.connected) {
-            if (!PodsRepository.aacpConnected) handleEar(st)
-            checkBattery(st)
+            if (!PodsRepository.aacpConnected) {
+                handleEar(st)
+                checkBattery(st)
+            }
         }
     }
 
@@ -395,7 +406,10 @@ class PodsService : Service() {
         client.connect(dev)
     }
 
+    private val seenOpcodes = mutableSetOf<Int>()
+
     private fun onAacpState(ok: Boolean, info: String) {
+        seenOpcodes.clear()
         if (ok) {
             PodsRepository.aacpConnected = true
             PodsRepository.aacpInfo = "attivo"
@@ -443,8 +457,8 @@ class PodsService : Service() {
                     prefs.lastCaseTime = System.currentTimeMillis()
                 }
                 if (PodsRepository.connected) {
-                    checkPod("sinistra", PodsRepository.preciseLeft, PodsRepository.preciseLeftCharging, 101)
-                    checkPod("destra", PodsRepository.preciseRight, PodsRepository.preciseRightCharging, 102)
+                    checkPod("sinistra", PodsRepository.preciseLeft, PodsRepository.preciseLeftCharging, 101, precise = true)
+                    checkPod("destra", PodsRepository.preciseRight, PodsRepository.preciseRightCharging, 102, precise = true)
                 }
                 PodsRepository.changed()
                 updateNotification()
@@ -463,6 +477,7 @@ class PodsService : Service() {
                 val id = u(6)
                 val v = u(7)
                 PodsRepository.log("Ricevuto: 0x%02X = %d".format(id, v))
+                lastControlRx[id] = System.currentTimeMillis()
                 when (id) {
                     AacpClient.ID_LISTENING_MODE -> PodsRepository.listeningMode = v
                     AacpClient.ID_CONVERSATION_AWARENESS -> PodsRepository.conversationAwareness = v == 1
@@ -472,8 +487,10 @@ class PodsService : Service() {
                 PodsRepository.changed()
             }
             else -> {
-                val hex = p.take(16).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
-                PodsRepository.log("Pacchetto: $hex")
+                if (seenOpcodes.add(u(4))) {
+                    val hex = p.take(16).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+                    PodsRepository.log("Pacchetto: $hex")
+                }
             }
         }
     }
@@ -561,14 +578,25 @@ class PodsService : Service() {
         checkPod("destra", s.right, s.rightCharging, 102)
     }
 
+    private val lowStreak = mutableMapOf<String, Int>()
+
     @SuppressLint("MissingPermission")
-    private fun checkPod(side: String, level: Int?, charging: Boolean, id: Int) {
+    private fun checkPod(side: String, level: Int?, charging: Boolean, id: Int, precise: Boolean = false) {
         if (level == null) return
         if (charging || level > LOW_BATTERY + 10) {
-            lowBatteryAlerted.remove(side)
+            lowStreak[side] = 0
+            if (lowBatteryAlerted.remove(side)) nm.cancel(id)
             return
         }
-        if (level <= LOW_BATTERY && lowBatteryAlerted.add(side)) {
+        if (level > LOW_BATTERY) {
+            lowStreak[side] = 0
+            return
+        }
+        // Le letture Bluetooth a distanza possono sbagliare: servono 3 letture basse di fila
+        val streak = (lowStreak[side] ?: 0) + 1
+        lowStreak[side] = streak
+        if (!precise && streak < 3) return
+        if (lowBatteryAlerted.add(side)) {
             val n = NotificationCompat.Builder(this, CH_ALERT)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Batteria scarica")

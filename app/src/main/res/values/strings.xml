@@ -21,7 +21,7 @@
     <string name="start_on_boot">Avvia all\'accensione del telefono</string>
     <string name="battery_opt">Disattiva ottimizzazione batteria</string>
     <string name="bt_settings">Impostazioni Bluetooth</string>
-    <string name="footer" formatted="false">Le percentuali sono a scatti del 10%, come le trasmettono le AirPods. Se l\'app smette di aggiornarsi, disattiva l\'ottimizzazione batteria e consenti l\'avvio automatico nelle impostazioni dell\'app.</string>
+    <string name="footer" formatted="false">Senza collegamento diretto le percentuali sono a scatti del 10%. Se l\'app smette di aggiornarsi, disattiva l\'ottimizzazione batteria e consenti l\'avvio automatico nelle impostazioni dell\'app.</string>
     <string name="case_last">Ultima lettura %1$s</string>
     <string name="case_hint">Metti una cuffia nella custodia e aprila</string>
     <string name="listening_mode">Modalità d\'ascolto</string>
