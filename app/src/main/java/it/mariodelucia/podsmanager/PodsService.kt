@@ -82,7 +82,8 @@ class PodsService : Service() {
     private var a2dp: BluetoothProfile? = null
 
     private var scanning = false
-    private var scanLowLatency = false
+    private var scanMode = -1
+    private var lastLid: Boolean? = null
     private var lastNotifText = ""
 
     // Rilevamento orecchio
@@ -297,6 +298,10 @@ class PodsService : Service() {
         }
         if (connected != PodsRepository.connected) {
             PodsRepository.log(if (connected) "Cuffie connesse (${PodsRepository.connectionSource})" else "Cuffie disconnesse")
+            if (connected && prefs.popupEnabled) {
+                // Aspetta un attimo che arrivino le batterie
+                handler.postDelayed({ BatteryPopup.show(this) }, 1_800)
+            }
         }
         PodsRepository.setConnection(connected, name)
         if (!connected) resetEarState()
@@ -322,9 +327,14 @@ class PodsService : Service() {
             stopScan()
             return
         }
-        // Scansione veloce quando le cuffie sono connesse, a basso consumo altrimenti
-        val wantLowLatency = PodsRepository.connected
-        if (scanning && wantLowLatency == scanLowLatency) return
+        // Risparmio batteria: col collegamento diretto attivo i dati arrivano da lì,
+        // quindi la scansione Bluetooth resta al minimo
+        val wantMode = when {
+            PodsRepository.aacpConnected -> ScanSettings.SCAN_MODE_LOW_POWER
+            PodsRepository.connected -> ScanSettings.SCAN_MODE_BALANCED
+            else -> ScanSettings.SCAN_MODE_LOW_POWER
+        }
+        if (scanning && wantMode == scanMode) return
         stopScan()
 
         val scanner = ad.bluetoothLeScanner ?: return
@@ -332,15 +342,13 @@ class PodsService : Service() {
             .setManufacturerData(AirPodsParser.APPLE_COMPANY_ID, AirPodsParser.FILTER_DATA, AirPodsParser.FILTER_MASK)
             .build()
         val settings = ScanSettings.Builder()
-            .setScanMode(
-                if (wantLowLatency) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_LOW_POWER
-            )
+            .setScanMode(wantMode)
             .setReportDelay(0)
             .build()
         try {
             scanner.startScan(listOf(filter), settings, scanCallback)
             scanning = true
-            scanLowLatency = wantLowLatency
+            scanMode = wantMode
         } catch (_: Exception) {
             scanning = false
         }
@@ -379,6 +387,10 @@ class PodsService : Service() {
         ) return
 
         PodsRepository.setStatus(st)
+        st.lidOpen?.let { lid ->
+            if (lid && lastLid == false && st.rssi >= -65 && prefs.popupEnabled) BatteryPopup.show(this)
+            lastLid = lid
+        }
         st.caseBattery?.let {
             if (it != prefs.lastCaseBattery) prefs.lastCaseBattery = it
             prefs.lastCaseTime = st.timestamp
@@ -429,6 +441,7 @@ class PodsService : Service() {
         }
         PodsRepository.changed()
         updateNotification()
+        updateScanning()
     }
 
     private fun onAacpPacket(p: ByteArray) {

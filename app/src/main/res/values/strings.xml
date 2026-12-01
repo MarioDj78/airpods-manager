@@ -36,6 +36,9 @@
     <string name="aacp_waiting">Collega le AirPods al telefono per usare i comandi.</string>
     <string name="aacp_connecting">Collegamento diretto in corso…</string>
     <string name="aacp_failed">Collegamento diretto non riuscito. Riprovo alla prossima connessione.</string>
+    <string name="popup">Popup animato (custodia aperta e connessione)</string>
+    <string name="popup_preview">Prova il popup</string>
+    <string name="popup_permission">Per mostrare il popup sopra le altre app consenti \"Mostra sopra altre app\" a Pods Manager.</string>
     <string name="diagnostics">Diagnostica</string>
     <string name="diagnostics_show">Mostra diagnostica ›</string>
     <string name="diagnostics_hide">Nascondi diagnostica ‹</string>

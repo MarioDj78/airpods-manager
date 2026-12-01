@@ -258,7 +258,21 @@
                 android:id="@+id/swBoot"
                 style="@style/SettingSwitch"
                 android:text="@string/start_on_boot" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swPopup"
+                style="@style/SettingSwitch"
+                android:text="@string/popup" />
         </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnPopupPreview"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="16dp"
+            android:text="@string/popup_preview"
+            app:cornerRadius="28dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnBattery"

@@ -65,6 +65,14 @@ class MainActivity : AppCompatActivity() {
         b.swAutoResume.setOnCheckedChangeListener { _, v -> prefs.autoResume = v }
         b.swLowBattery.setOnCheckedChangeListener { _, v -> prefs.lowBatteryAlert = v }
         b.swBoot.setOnCheckedChangeListener { _, v -> prefs.startOnBoot = v }
+        b.swPopup.isChecked = prefs.popupEnabled
+        b.swPopup.setOnCheckedChangeListener { _, v ->
+            prefs.popupEnabled = v
+            if (v && !BatteryPopup.canShow(this)) askOverlayPermission()
+        }
+        b.btnPopupPreview.setOnClickListener {
+            if (BatteryPopup.canShow(this)) BatteryPopup.show(this, force = true) else askOverlayPermission()
+        }
 
         // Controlli audio
         b.toggleMode.addOnButtonCheckedListener { _, id, checked ->
@@ -229,6 +237,16 @@ class MainActivity : AppCompatActivity() {
             isPod && inEar -> getString(R.string.in_ear)
             isPod -> getString(R.string.out_of_ear)
             else -> ""
+        }
+    }
+
+    private fun askOverlayPermission() {
+        android.widget.Toast.makeText(this, R.string.popup_permission, android.widget.Toast.LENGTH_LONG).show()
+        try {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
+        } catch (_: Exception) {
         }
     }
 

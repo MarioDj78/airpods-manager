@@ -18,7 +18,9 @@ data class PodsStatus(
     val rightInEar: Boolean,
     val rssi: Int,
     val timestamp: Long,
-    val rawHex: String
+    val rawHex: String,
+    /** Coperchio aperto (affidabile solo se trasmette una cuffia nella custodia). */
+    val lidOpen: Boolean? = null
 ) {
     val podsInEar: Int
         get() = (if (leftInEar) 1 else 0) + (if (rightInEar) 1 else 0)
@@ -95,7 +97,8 @@ object AirPodsParser {
             rightInEar = rightEar,
             rssi = rssi,
             timestamp = now,
-            rawHex = data.take(11).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+            rawHex = data.take(11).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) },
+            lidOpen = if ((status and 0x44) != 0) (u(8) and 0x08) == 0 else null
         )
     }
 

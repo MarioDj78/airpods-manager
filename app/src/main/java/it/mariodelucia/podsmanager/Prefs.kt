@@ -33,6 +33,10 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_case_time_v2", 0L)
         set(v) = sp.edit().putLong("last_case_time_v2", v).apply()
 
+    var popupEnabled: Boolean
+        get() = sp.getBoolean("popup", true)
+        set(v) = sp.edit().putBoolean("popup", v).apply()
+
     var startOnBoot: Boolean
         get() = sp.getBoolean("start_on_boot", true)
         set(v) = sp.edit().putBoolean("start_on_boot", v).apply()
