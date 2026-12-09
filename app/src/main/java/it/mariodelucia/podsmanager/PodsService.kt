@@ -59,7 +59,7 @@ class PodsService : Service() {
             client.send(AacpClient.control(id, value))
             val sentAt = System.currentTimeMillis()
             mainHandler.postDelayed({
-                if ((lastControlRx[id] ?: 0L) < sentAt) {
+                if (id == AacpClient.ID_LISTENING_MODE && (lastControlRx[id] ?: 0L) < sentAt) {
                     PodsRepository.log("Nessuna risposta dalle cuffie a 0x%02X".format(id))
                 }
             }, 2_500)
@@ -93,6 +93,7 @@ class PodsService : Service() {
 
     private val lowBatteryAlerted = mutableSetOf<String>()
     private var lastAacpAttempt = 0L
+    private var aacpFailures = 0
     private var aacpDevice: BluetoothDevice? = null
 
     private val scanCallback = object : ScanCallback() {
@@ -297,6 +298,11 @@ class PodsService : Service() {
             else -> "nessuna"
         }
         if (connected != PodsRepository.connected) {
+            if (connected) {
+                // Nuova connessione: il collegamento diretto riparte da zero
+                lastAacpAttempt = 0L
+                aacpFailures = 0
+            }
             PodsRepository.log(if (connected) "Cuffie connesse (${PodsRepository.connectionSource})" else "Cuffie disconnesse")
             if (connected && prefs.popupEnabled) {
                 // Aspetta un attimo che arrivino le batterie
@@ -425,6 +431,7 @@ class PodsService : Service() {
         if (ok) {
             PodsRepository.aacpConnected = true
             PodsRepository.aacpInfo = "attivo"
+            aacpFailures = 0
             PodsRepository.log("Collegamento diretto attivo")
             resetEarState()
         } else {
@@ -433,10 +440,16 @@ class PodsService : Service() {
             PodsRepository.aacpInfo = info
             PodsRepository.log("Collegamento diretto: $info")
             resetEarState()
-            // Se era attivo e le cuffie sono ancora connesse, riprova
-            if (wasConnected && PodsRepository.connected) {
-                lastAacpAttempt = 0L
-                handler.postDelayed({ tryAacp() }, 3_000)
+            // Riprova con attese crescenti finché le cuffie restano connesse
+            if (!wasConnected) aacpFailures++
+            if (aacpFailures <= 6) {
+                val delay = longArrayOf(3_000, 5_000, 10_000, 20_000, 40_000, 60_000, 90_000)[aacpFailures]
+                handler.postDelayed({
+                    if (PodsRepository.connected && aacp?.connected != true) {
+                        lastAacpAttempt = 0L
+                        refreshConnection()
+                    }
+                }, delay)
             }
         }
         PodsRepository.changed()
@@ -476,7 +489,7 @@ class PodsService : Service() {
                 PodsRepository.changed()
                 updateNotification()
             }
-            0x2B, 0x0F -> {}
+            0x2B, 0x0F, 0x4B -> {}
             0x06 -> { // Rilevamento orecchio: 00 = nell'orecchio, 01 = fuori, 02 = custodia
                 if (p.size < 8) return
                 val count = (if (u(6) == 0) 1 else 0) + (if (u(7) == 0) 1 else 0)
