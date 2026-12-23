@@ -1,6 +1,7 @@
 package it.mariodelucia.podsmanager
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
 import android.os.Build
@@ -94,7 +95,7 @@ class AacpClient(
 
                 connected = true
                 connecting = false
-                onState(true, "attivo (conferme: avvio=${yn(handshakeAck)}, funzioni=${yn(featuresAck)})")
+                onState(true, "attivo (conferme: avvio=${yn(handshakeAck)}, funzioni=${yn(featuresAck)}; socket: $lastCtor)")
                 reader.join()
             } catch (e: Throwable) {
                 reason = "${e.javaClass.simpleName}: ${e.message}"
@@ -140,31 +141,29 @@ class AacpClient(
         }
     }
 
-    /** Crea un socket L2CAP classico (API nascosta di Android) e lo collega. */
+    /**
+     * Crea un socket L2CAP classico (API nascosta di Android) e lo collega.
+     * I costruttori cambiano tra versioni e aggiornamenti dei produttori, quindi gli argomenti
+     * vengono costruiti in base alla firma trovata (con o senza BluetoothAdapter iniziale,
+     * con eventuali parametri extra in coda).
+     */
     @SuppressLint("MissingPermission")
     private fun openSocket(device: BluetoothDevice): BluetoothSocket {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             HiddenApiBypass.addHiddenApiExemptions("Landroid/bluetooth/BluetoothSocket;")
         }
+        @Suppress("DEPRECATION")
+        val adapter = BluetoothAdapter.getDefaultAdapter()
+        val ctors = BluetoothSocket::class.java.declaredConstructors.sortedBy { it.parameterTypes.size }
         val errors = mutableListOf<String>()
         for (secure in listOf(false, true)) {
-            for (ctor in BluetoothSocket::class.java.declaredConstructors) {
-                val sig = ctor.parameterTypes.joinToString(",") { it.name }
-                val args: Array<Any?> = when (sig) {
-                    "android.bluetooth.BluetoothDevice,int,boolean,boolean,int,android.os.ParcelUuid" ->
-                        arrayOf(device, TYPE_L2CAP, secure, secure, PSM, null)
-                    "android.bluetooth.BluetoothDevice,int,boolean,boolean,int,android.os.ParcelUuid,boolean,boolean" ->
-                        arrayOf(device, TYPE_L2CAP, secure, secure, PSM, null, false, false)
-                    "int,int,boolean,boolean,android.bluetooth.BluetoothDevice,int,android.os.ParcelUuid" ->
-                        arrayOf(TYPE_L2CAP, -1, secure, secure, device, PSM, null)
-                    "int,int,boolean,boolean,android.bluetooth.BluetoothDevice,int,android.os.ParcelUuid,boolean,boolean" ->
-                        arrayOf(TYPE_L2CAP, -1, secure, secure, device, PSM, null, false, false)
-                    else -> continue
-                }
+            for (ctor in ctors) {
+                val args = buildArgs(ctor.parameterTypes, device, adapter, secure) ?: continue
                 try {
                     ctor.isAccessible = true
                     val s = ctor.newInstance(*args) as BluetoothSocket
                     s.connect()
+                    lastCtor = ctor.parameterTypes.joinToString(",") { it.simpleName }
                     return s
                 } catch (e: Throwable) {
                     val cause = (e.cause ?: e)
@@ -173,11 +172,50 @@ class AacpClient(
             }
         }
         if (errors.isEmpty()) {
-            val all = BluetoothSocket::class.java.declaredConstructors.joinToString(" | ") { c ->
-                c.parameterTypes.joinToString(",") { it.simpleName }
-            }
+            val all = ctors.joinToString(" | ") { c -> c.parameterTypes.joinToString(",") { it.simpleName } }
             throw IllegalStateException("costruttore non trovato: $all")
         }
         throw IllegalStateException(errors.distinct().joinToString(" / "))
+    }
+
+    @Volatile
+    var lastCtor: String = ""
+        private set
+
+    private fun buildArgs(
+        types: Array<Class<*>>,
+        device: BluetoothDevice,
+        adapter: BluetoothAdapter?,
+        secure: Boolean
+    ): Array<Any?>? {
+        val names = types.map { it.simpleName }
+        var i = 0
+        val out = mutableListOf<Any?>()
+        if (names.firstOrNull() == "BluetoothAdapter") {
+            if (adapter == null) return null
+            out += adapter
+            i = 1
+        }
+        val rest = names.drop(i)
+        val formA = listOf("BluetoothDevice", "int", "boolean", "boolean", "int", "ParcelUuid")
+        val formB = listOf("int", "int", "boolean", "boolean", "BluetoothDevice", "int", "ParcelUuid")
+        val base: List<Any?> = when {
+            rest.size >= formA.size && rest.take(formA.size) == formA ->
+                listOf(device, TYPE_L2CAP, secure, secure, PSM, null)
+            rest.size >= formB.size && rest.take(formB.size) == formB ->
+                listOf(TYPE_L2CAP, -1, secure, secure, device, PSM, null)
+            else -> return null
+        }
+        out += base
+        // Parametri aggiuntivi: valori neutri
+        for (t in types.drop(i + base.size)) {
+            out += when (t) {
+                java.lang.Boolean.TYPE -> false
+                Integer.TYPE -> 0
+                java.lang.Long.TYPE -> 0L
+                else -> if (t.isPrimitive) return null else null
+            }
+        }
+        return out.toTypedArray()
     }
 }
