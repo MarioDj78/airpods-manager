@@ -92,6 +92,16 @@ class PodsService : Service() {
     private var earCountBeforePause = 0
 
     private val lowBatteryAlerted = mutableSetOf<String>()
+    private var filterLevel = 0
+    private var scanLevel = -1
+    private var scanWatchdogStart = 0L
+    private val scanWatchdog = Runnable {
+        if (scanning && PodsRepository.connected && PodsRepository.rawCount == scanWatchdogStart && filterLevel < 2) {
+            filterLevel++
+            PodsRepository.log("Nessun segnale: ricerca con filtro livello $filterLevel")
+            updateScanning()
+        }
+    }
     private var lastAacpAttempt = 0L
     private var aacpFailures = 0
     private var aacpDevice: BluetoothDevice? = null
@@ -107,6 +117,10 @@ class PodsService : Service() {
 
         override fun onScanFailed(errorCode: Int) {
             scanning = false
+            PodsRepository.scanInfo = "errore $errorCode (livello $filterLevel)"
+            PodsRepository.log("Ricerca Bluetooth fallita: codice $errorCode")
+            // Con il filtro rifiutato, passa al livello successivo
+            if (filterLevel < 2) filterLevel++
             handler.postDelayed({ updateScanning() }, 5_000)
         }
     }
@@ -299,6 +313,9 @@ class PodsService : Service() {
         }
         if (connected != PodsRepository.connected) {
             if (connected) {
+                handler.removeCallbacks(scanWatchdog)
+                scanWatchdogStart = PodsRepository.rawCount
+                handler.postDelayed(scanWatchdog, 15_000)
                 // Nuova connessione: il collegamento diretto riparte da zero
                 lastAacpAttempt = 0L
                 aacpFailures = 0
@@ -330,6 +347,7 @@ class PodsService : Service() {
     private fun updateScanning() {
         val ad = adapter ?: return
         if (!ad.isEnabled || !Perms.hasBluetooth(this)) {
+            PodsRepository.scanInfo = if (!ad.isEnabled) "Bluetooth spento" else "permesso mancante"
             stopScan()
             return
         }
@@ -340,23 +358,40 @@ class PodsService : Service() {
             PodsRepository.connected -> ScanSettings.SCAN_MODE_BALANCED
             else -> ScanSettings.SCAN_MODE_LOW_POWER
         }
-        if (scanning && wantMode == scanMode) return
+        if (scanning && wantMode == scanMode && filterLevel == scanLevel) return
         stopScan()
 
         val scanner = ad.bluetoothLeScanner ?: return
-        val filter = ScanFilter.Builder()
-            .setManufacturerData(AirPodsParser.APPLE_COMPANY_ID, AirPodsParser.FILTER_DATA, AirPodsParser.FILTER_MASK)
-            .build()
+        // Livello 0: filtro preciso; 1: solo dispositivi Apple; 2: nessun filtro (filtro nel codice).
+        // Alcuni aggiornamenti dei produttori rompono i filtri con maschera.
+        val filters: List<ScanFilter>? = when (filterLevel) {
+            0 -> listOf(
+                ScanFilter.Builder()
+                    .setManufacturerData(AirPodsParser.APPLE_COMPANY_ID, AirPodsParser.FILTER_DATA, AirPodsParser.FILTER_MASK)
+                    .build()
+            )
+            1 -> listOf(ScanFilter.Builder().setManufacturerData(AirPodsParser.APPLE_COMPANY_ID, ByteArray(0)).build())
+            else -> null
+        }
         val settings = ScanSettings.Builder()
             .setScanMode(wantMode)
             .setReportDelay(0)
             .build()
         try {
-            scanner.startScan(listOf(filter), settings, scanCallback)
+            scanner.startScan(filters, settings, scanCallback)
             scanning = true
             scanMode = wantMode
-        } catch (_: Exception) {
+            scanLevel = filterLevel
+            PodsRepository.scanInfo = "attiva (livello $filterLevel)"
+            // Se in 15 secondi non arriva nulla, prova un filtro meno restrittivo
+            val before = PodsRepository.rawCount
+            handler.removeCallbacks(scanWatchdog)
+            scanWatchdogStart = before
+            handler.postDelayed(scanWatchdog, 15_000)
+        } catch (e: Exception) {
             scanning = false
+            PodsRepository.scanInfo = "non avviata: ${e.javaClass.simpleName}"
+            PodsRepository.log("Ricerca Bluetooth non avviata: ${e.message}")
         }
     }
 
@@ -371,6 +406,7 @@ class PodsService : Service() {
     }
 
     private fun handleResult(result: ScanResult) {
+        PodsRepository.rawCount++
         val data = result.scanRecord?.getManufacturerSpecificData(AirPodsParser.APPLE_COMPANY_ID)
         val parsed = AirPodsParser.parse(data, result.rssi, System.currentTimeMillis()) ?: return
         // Una cuffia a volte non comunica la propria batteria: tieni l'ultimo valore per 2 minuti

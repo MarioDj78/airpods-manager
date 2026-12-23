@@ -53,6 +53,9 @@ object PodsRepository {
     fun changed() = notifyListeners()
 
     // Diagnostica
+    @Volatile
+    var rawCount: Long = 0L
+    var scanInfo: String = "non avviata"
     var packetCount: Long = 0L
         private set
     var connectionSource: String = "-"

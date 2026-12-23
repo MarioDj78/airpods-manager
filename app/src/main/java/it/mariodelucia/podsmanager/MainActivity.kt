@@ -165,6 +165,10 @@ class MainActivity : AppCompatActivity() {
 
         b.tvDebug.text = buildString {
             append("Pacchetti ricevuti: ${PodsRepository.packetCount}\n")
+            append("Ricerca BLE: ${PodsRepository.scanInfo} · segnali grezzi ${PodsRepository.rawCount}\n")
+            val lm = getSystemService(android.location.LocationManager::class.java)
+            val loc = try { androidx.core.location.LocationManagerCompat.isLocationEnabled(lm) } catch (_: Exception) { false }
+            append("Permesso Bluetooth: ${if (Perms.hasBluetooth(this@MainActivity)) "sì" else "NO"} · Posizione: ${if (loc) "attiva" else "spenta"}\n")
             append("Connessione: ${PodsRepository.connectionSource}\n")
             append("Collegamento diretto: ${PodsRepository.aacpInfo}\n")
             if (s != null) {
