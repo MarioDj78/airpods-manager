@@ -193,7 +193,7 @@ class AacpClient(
         val out = mutableListOf<Any?>()
         if (names.firstOrNull() == "BluetoothAdapter") {
             if (adapter == null) return null
-            out += adapter
+            out.add(adapter)
             i = 1
         }
         val rest = names.drop(i)
@@ -206,15 +206,15 @@ class AacpClient(
                 listOf(TYPE_L2CAP, -1, secure, secure, device, PSM, null)
             else -> return null
         }
-        out += base
+        out.addAll(base)
         // Parametri aggiuntivi: valori neutri
         for (t in types.drop(i + base.size)) {
-            out += when (t) {
+            out.add(when (t) {
                 java.lang.Boolean.TYPE -> false
                 Integer.TYPE -> 0
                 java.lang.Long.TYPE -> 0L
                 else -> if (t.isPrimitive) return null else null
-            }
+            })
         }
         return out.toTypedArray()
     }
