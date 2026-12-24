@@ -106,6 +106,16 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnFind"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="16dp"
+            android:text="@string/find_title"
+            app:cornerRadius="28dp"
+            app:icon="@android:drawable/ic_menu_compass"
+            app:iconGravity="textStart" />
+
         <!-- Controlli audio (collegamento diretto) -->
         <TextView
             android:layout_width="wrap_content"

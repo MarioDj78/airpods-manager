@@ -68,6 +68,32 @@ class PodsService : Service() {
         private val mainHandler = Handler(Looper.getMainLooper())
         private val lastControlRx = mutableMapOf<Int, Long>()
 
+        /** Salva la posizione attuale del telefono come "ultima posizione nota" delle cuffie. */
+        @SuppressLint("MissingPermission")
+        fun saveLocationNow(ctx: Context) {
+            val p = Prefs(ctx)
+            if (!p.saveLocation) return
+            if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+            val lm = ctx.getSystemService(android.location.LocationManager::class.java) ?: return
+            fun store(l: android.location.Location?) {
+                if (l != null) p.storeLocation(l.latitude, l.longitude, l.accuracy, System.currentTimeMillis())
+            }
+            val providers = listOf(android.location.LocationManager.FUSED_PROVIDER,
+                android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER)
+                .filter { try { lm.isProviderEnabled(it) } catch (_: Exception) { false } }
+            // Subito l'ultima posizione conosciuta, poi una lettura fresca se possibile
+            providers.mapNotNull { try { lm.getLastKnownLocation(it) } catch (_: Exception) { null } }
+                .maxByOrNull { it.time }?.let { store(it) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val prov = providers.firstOrNull() ?: return
+                try {
+                    lm.getCurrentLocation(prov, null, ctx.mainExecutor) { store(it) }
+                } catch (_: Exception) {
+                }
+            }
+        }
+
         fun start(ctx: Context) {
             if (!Perms.hasBluetooth(ctx)) return
             ContextCompat.startForegroundService(ctx, Intent(ctx, PodsService::class.java))
@@ -375,6 +401,7 @@ class PodsService : Service() {
                 aacpFailures = 0
             }
             PodsRepository.log(if (connected) "Cuffie connesse (${PodsRepository.connectionSource})" else "Cuffie disconnesse")
+            if (!connected) saveLocationNow(this)
             if (connected && prefs.popupEnabled) {
                 // Aspetta un attimo che arrivino le batterie
                 handler.postDelayed({ BatteryPopup.show(this) }, 1_800)
@@ -408,6 +435,7 @@ class PodsService : Service() {
         // Risparmio batteria: col collegamento diretto attivo i dati arrivano da lì,
         // quindi la scansione Bluetooth resta al minimo
         val wantMode = when {
+            PodsRepository.findMode -> ScanSettings.SCAN_MODE_LOW_LATENCY
             PodsRepository.aacpConnected -> ScanSettings.SCAN_MODE_LOW_POWER
             PodsRepository.connected -> ScanSettings.SCAN_MODE_BALANCED
             else -> ScanSettings.SCAN_MODE_LOW_POWER
@@ -471,7 +499,7 @@ class PodsService : Service() {
             left = parsed.left ?: prevSt.left,
             right = parsed.right ?: prevSt.right
         ) else parsed
-        if (st.rssi < MIN_RSSI) return
+        if (st.rssi < (if (PodsRepository.findMode) -100 else MIN_RSSI)) return
         PodsRepository.countPacket()
         // Se la connessione non risulta ancora, ricontrolla (es. A2DP non ancora pronto)
         if (!PodsRepository.connected && PodsRepository.packetCount % 20 == 0L) refreshConnection()

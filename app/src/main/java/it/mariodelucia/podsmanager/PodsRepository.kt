@@ -52,6 +52,9 @@ object PodsRepository {
 
     fun changed() = notifyListeners()
 
+    @Volatile
+    var findMode = false
+
     // Diagnostica
     @Volatile
     var rawCount: Long = 0L

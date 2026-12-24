@@ -37,6 +37,24 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("popup", true)
         set(v) = sp.edit().putBoolean("popup", v).apply()
 
+    var saveLocation: Boolean
+        get() = sp.getBoolean("save_loc", false)
+        set(v) = sp.edit().putBoolean("save_loc", v).apply()
+
+    val lastLat: Double? get() = if (sp.contains("loc_lat_bits")) java.lang.Double.longBitsToDouble(sp.getLong("loc_lat_bits", 0L)) else null
+    val lastLon: Double? get() = if (sp.contains("loc_lon_bits")) java.lang.Double.longBitsToDouble(sp.getLong("loc_lon_bits", 0L)) else null
+    val lastAcc: Float get() = sp.getFloat("loc_acc", 0f)
+    val lastLocTime: Long get() = sp.getLong("loc_time", 0L)
+
+    fun storeLocation(lat: Double, lon: Double, acc: Float, time: Long) {
+        sp.edit()
+            .putLong("loc_lat_bits", java.lang.Double.doubleToRawLongBits(lat))
+            .putLong("loc_lon_bits", java.lang.Double.doubleToRawLongBits(lon))
+            .putFloat("loc_acc", acc)
+            .putLong("loc_time", time)
+            .apply()
+    }
+
     var startOnBoot: Boolean
         get() = sp.getBoolean("start_on_boot", true)
         set(v) = sp.edit().putBoolean("start_on_boot", v).apply()

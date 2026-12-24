@@ -99,6 +99,8 @@ class MainActivity : AppCompatActivity() {
             if (!updatingUi) PodsService.sendControl(AacpClient.ID_CASE_SOUNDS, if (v) 1 else 2)
         }
 
+        b.btnFind.setOnClickListener { startActivity(Intent(this, FindActivity::class.java)) }
+
         b.btnPermissions.setOnClickListener { permLauncher.launch(Perms.all()) }
         b.btnBattery.setOnClickListener { requestIgnoreBatteryOptimizations() }
         b.btnBluetooth.setOnClickListener {

@@ -39,6 +39,15 @@
     <string name="popup">Popup animato (custodia aperta e connessione)</string>
     <string name="popup_preview">Prova il popup</string>
     <string name="popup_permission">Per mostrare il popup sopra le altre app consenti \"Mostra sopra altre app\" a Pods Manager.</string>
+    <string name="find_title">Trova le AirPods</string>
+    <string name="find_play">Fai suonare</string>
+    <string name="find_stop">Ferma il suono</string>
+    <string name="find_sound_hint">Suona a volume massimo nelle cuffie, se sono ancora collegate al telefono. Toglile dalle orecchie prima di usarlo.</string>
+    <string name="find_not_connected">Le AirPods non sono collegate al telefono: usa il radar o l\'ultima posizione nota.</string>
+    <string name="find_no_signal">Apri la custodia o tira fuori le cuffie: in custodia chiusa non trasmettono.</string>
+    <string name="find_no_place">Nessuna posizione salvata. Attiva la memorizzazione: a ogni disconnessione delle cuffie l\'app salva dove ti trovavi.</string>
+    <string name="find_open_map">Apri nella mappa</string>
+    <string name="find_enable_location">Attiva memorizzazione posizione</string>
     <string name="diagnostics">Diagnostica</string>
     <string name="diagnostics_show">Mostra diagnostica ›</string>
     <string name="diagnostics_hide">Nascondi diagnostica ‹</string>
