@@ -170,6 +170,7 @@ class MainActivity : AppCompatActivity() {
             val loc = try { androidx.core.location.LocationManagerCompat.isLocationEnabled(lm) } catch (_: Exception) { false }
             append("Permesso Bluetooth: ${if (Perms.hasBluetooth(this@MainActivity)) "sì" else "NO"} · Posizione: ${if (loc) "attiva" else "spenta"}\n")
             append("Connessione: ${PodsRepository.connectionSource}\n")
+            append("Profili: ${PodsRepository.connectionDetail}\n")
             append("Collegamento diretto: ${PodsRepository.aacpInfo}\n")
             if (s != null) {
                 append("Dati: ${s.rawHex}\n")

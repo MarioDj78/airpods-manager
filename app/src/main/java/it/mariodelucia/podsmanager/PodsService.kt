@@ -80,6 +80,8 @@ class PodsService : Service() {
     private lateinit var nm: NotificationManager
     private var adapter: BluetoothAdapter? = null
     private var a2dp: BluetoothProfile? = null
+    private var headset: BluetoothProfile? = null
+    private var missingSince = 0L
 
     private var scanning = false
     private var scanMode = -1
@@ -131,6 +133,37 @@ class PodsService : Service() {
         }
     }
 
+    private val headsetListener = object : BluetoothProfile.ServiceListener {
+        override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+            headset = proxy
+            refreshConnection()
+        }
+
+        override fun onServiceDisconnected(profile: Int) {
+            headset = null
+        }
+    }
+
+    /** Dispositivi associati che risultano collegati (metodo nascosto isConnected). */
+    @SuppressLint("MissingPermission")
+    private fun bondedConnected(): List<BluetoothDevice> = try {
+        val m = BluetoothDevice::class.java.getMethod("isConnected")
+        adapter?.bondedDevices?.filter {
+            try { m.invoke(it) as Boolean } catch (_: Throwable) { false }
+        } ?: emptyList()
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun looksLikeAirPods(d: BluetoothDevice): Boolean = try {
+        val n = d.name ?: ""
+        n.contains("AirPods", true) || n.contains("Pods", true) ||
+            (d.bluetoothClass?.majorDeviceClass == android.bluetooth.BluetoothClass.Device.Major.AUDIO_VIDEO)
+    } catch (_: SecurityException) {
+        false
+    }
+
     private val profileListener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
             a2dp = proxy
@@ -177,6 +210,7 @@ class PodsService : Service() {
 
         try {
             adapter?.getProfileProxy(this, profileListener, BluetoothProfile.A2DP)
+            adapter?.getProfileProxy(this, headsetListener, BluetoothProfile.HEADSET)
         } catch (_: SecurityException) {
         }
 
@@ -204,6 +238,7 @@ class PodsService : Service() {
         } catch (_: Exception) {
         }
         a2dp?.let { adapter?.closeProfileProxy(BluetoothProfile.A2DP, it) }
+        headset?.let { adapter?.closeProfileProxy(BluetoothProfile.HEADSET, it) }
         super.onDestroy()
     }
 
@@ -286,11 +321,15 @@ class PodsService : Service() {
 
     @SuppressLint("MissingPermission")
     private fun refreshConnection() {
-        val devices = try {
-            a2dp?.connectedDevices ?: emptyList()
-        } catch (_: SecurityException) {
-            emptyList()
+        val a2dpDevs = try { a2dp?.connectedDevices ?: emptyList() } catch (_: SecurityException) { emptyList() }
+        val hfpDevs = try { headset?.connectedDevices ?: emptyList() } catch (_: SecurityException) { emptyList() }
+        val bonded = bondedConnected().filter { looksLikeAirPods(it) }
+        // Preferisci dispositivi audio con nome AirPods
+        val all = (a2dpDevs + hfpDevs + bonded).distinctBy { it.address }
+        val devices = all.sortedByDescending { d ->
+            try { if ((d.name ?: "").contains("AirPods", true)) 1 else 0 } catch (_: SecurityException) { 0 }
         }
+        PodsRepository.connectionDetail = "A2DP ${a2dpDevs.size} · vivavoce ${hfpDevs.size} · associati collegati ${bonded.size}"
         val name = try {
             devices.firstOrNull()?.name
         } catch (_: SecurityException) {
@@ -304,8 +343,23 @@ class PodsService : Service() {
         } catch (_: Exception) {
             false
         }
-        val connected = devices.isNotEmpty() || audioBt
+        val rawConnected = devices.isNotEmpty() || audioBt
+        // Evita connetti/disconnetti nello stesso istante: la disconnessione vale dopo 4 s
+        val now = System.currentTimeMillis()
+        val connected = if (rawConnected) {
+            missingSince = 0L
+            true
+        } else if (PodsRepository.connected) {
+            if (missingSince == 0L) missingSince = now
+            if (now - missingSince < 4_000) {
+                handler.postDelayed({ refreshConnection() }, 4_200)
+                true
+            } else false
+        } else false
         PodsRepository.connectionSource = when {
+            a2dpDevs.isNotEmpty() -> "A2DP"
+            hfpDevs.isNotEmpty() -> "vivavoce"
+            bonded.isNotEmpty() -> "dispositivo associato"
             devices.isNotEmpty() -> "A2DP"
             audioBt -> "uscita audio"
             a2dp == null -> "nessuna (profilo A2DP non disponibile)"

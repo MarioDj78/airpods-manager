@@ -56,6 +56,7 @@ object PodsRepository {
     @Volatile
     var rawCount: Long = 0L
     var scanInfo: String = "non avviata"
+    var connectionDetail: String = ""
     var packetCount: Long = 0L
         private set
     var connectionSource: String = "-"
