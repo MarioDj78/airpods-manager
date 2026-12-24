@@ -15,6 +15,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import it.mariodelucia.podsmanager.databinding.ActivityFindBinding
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polygon
+import org.osmdroid.views.overlay.TilesOverlay
 import java.util.Date
 import java.util.Locale
 
@@ -44,6 +51,9 @@ class FindActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Configuration.getInstance().userAgentValue = packageName
+        Configuration.getInstance().osmdroidBasePath = cacheDir
+        Configuration.getInstance().osmdroidTileCache = java.io.File(cacheDir, "tiles")
         b = ActivityFindBinding.inflate(layoutInflater)
         setContentView(b.root)
         prefs = Prefs(this)
@@ -68,7 +78,9 @@ class FindActivity : AppCompatActivity() {
                 runOnUiThread { b.btnPlay.text = getString(R.string.find_play) }
             }
         }
-        b.btnMap.setOnClickListener { openMap() }
+        setupMap()
+        b.btnMap.setOnClickListener { openMaps(directions = true) }
+        b.btnOpenMaps.setOnClickListener { openMaps(directions = false) }
         b.btnLocPerm.setOnClickListener {
             locLauncher.launch(
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -92,6 +104,65 @@ class FindActivity : AppCompatActivity() {
         PodsRepository.removeListener(listener)
         handler.removeCallbacks(ticker)
         super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        b.map.onResume()
+    }
+
+    override fun onPause() {
+        b.map.onPause()
+        super.onPause()
+    }
+
+    private fun setupMap() {
+        val m = b.map
+        m.setTileSource(TileSourceFactory.MAPNIK)
+        m.setMultiTouchControls(true)
+        m.zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+        m.overlayManager.tilesOverlay.setColorFilter(TilesOverlay.INVERT_COLORS) // mappa scura
+        m.clipToOutline = true
+        m.controller.setZoom(17.0)
+        // La mappa dentro lo scroll: il trascinamento muove la mappa, non la pagina
+        m.setOnTouchListener { v, _ ->
+            v.parent.requestDisallowInterceptTouchEvent(true)
+            false
+        }
+        b.mapFrame.clipToOutline = true
+    }
+
+    private fun showOnMap(lat: Double, lon: Double, acc: Float) {
+        val m = b.map
+        val p = GeoPoint(lat, lon)
+        m.overlays.clear()
+        if (acc > 0) {
+            val circle = Polygon(m).apply {
+                points = Polygon.pointsAsCircle(p, acc.toDouble().coerceAtLeast(10.0))
+                fillPaint.color = Color.argb(50, 52, 211, 153)
+                outlinePaint.color = Color.argb(160, 52, 211, 153)
+                outlinePaint.strokeWidth = 3f
+                setOnClickListener { _, _, _ -> false }
+            }
+            m.overlays.add(circle)
+        }
+        val marker = Marker(m).apply {
+            position = p
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+            icon = ContextCompat.getDrawable(this@FindActivity, R.drawable.ic_pin)
+            title = "AirPods"
+        }
+        m.overlays.add(marker)
+        // Zoom in base alla precisione
+        val zoom = when {
+            acc < 30 -> 18.5
+            acc < 100 -> 17.0
+            acc < 500 -> 15.5
+            else -> 14.0
+        }
+        m.controller.setZoom(zoom)
+        m.controller.setCenter(p)
+        m.invalidate()
     }
 
     override fun onDestroy() {
@@ -143,10 +214,17 @@ class FindActivity : AppCompatActivity() {
         b.btnLocPerm.visibility = if (hasLocation() && prefs.saveLocation) View.GONE else View.VISIBLE
         if (lat == null || time == 0L) {
             b.tvLastPlace.text = getString(R.string.find_no_place)
-            b.btnMap.isEnabled = false
-            b.btnMap.alpha = 0.4f
+            b.tvMapEmpty.visibility = View.VISIBLE
+            for (btn in listOf(b.btnMap, b.btnOpenMaps)) {
+                btn.isEnabled = false
+                btn.alpha = 0.4f
+            }
             return
         }
+        b.tvMapEmpty.visibility = View.GONE
+        showOnMap(lat, prefs.lastLon ?: return, prefs.lastAcc)
+        b.btnOpenMaps.isEnabled = true
+        b.btnOpenMaps.alpha = 1f
         val d = Date(time)
         val when_ = DateFormat.getDateFormat(this).format(d) + " alle " + DateFormat.getTimeFormat(this).format(d)
         b.tvLastPlace.text = "Salvata il $when_\nPrecisione circa ${prefs.lastAcc.toInt()} m"
@@ -154,15 +232,20 @@ class FindActivity : AppCompatActivity() {
         b.btnMap.alpha = 1f
     }
 
-    private fun openMap() {
+    private fun openMaps(directions: Boolean) {
         val lat = prefs.lastLat ?: return
         val lon = prefs.lastLon ?: return
         val q = String.format(Locale.US, "%.6f,%.6f", lat, lon)
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse("geo:$q?q=$q(AirPods)"))
+        val url = if (directions) {
+            "https://www.google.com/maps/dir/?api=1&destination=$q&travelmode=walking"
+        } else {
+            "https://www.google.com/maps/search/?api=1&query=$q"
+        }
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage("com.google.android.apps.maps")
         try {
             startActivity(i)
         } catch (_: Exception) {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$q")))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }
     }
 }
